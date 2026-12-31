@@ -1,5 +1,6 @@
 // Card specs (data/cards.json) and how they become a front and a back. A spec names words; the ayah text is filled in from quran/.
-// Run: node engine/cards.ts draft            draft a card for every pick that has none yet
+// Run: node engine/cards.ts pick 6:121:17 ...  draft a card for each of these weak spots (1 to 5, from analyze.ts), as if picked in the app
+//      node engine/cards.ts draft            draft a card for every pick that has none yet
 //      node engine/cards.ts show [id ...]    print cards with their evidence, so Claude can improve them
 //      node engine/cards.ts check            list problems in data/cards.json
 //      node engine/cards.ts ready            check, then show the cards on the review page
@@ -145,6 +146,11 @@ export function draftPicks(): CardSpec[] {
   return made;
 }
 
+export function pick(picks: string[]): CardSpec[] {
+  updateState((s) => { s.picks = picks; s.areCardsReady = false; });
+  return draftPicks();
+}
+
 /** Switches the language of new cards and of drafts still open. Notes that were written by hand stay as they are. */
 export function changeLang(lang: Lang) {
   const state = updateState((s) => { s.lang = lang; }), spots = currentSpots();
@@ -159,7 +165,11 @@ export function changeLang(lang: Lang) {
 
 if (import.meta.main) {
   const [command, ...ids] = process.argv.slice(2), { verdicts } = loadState();
-  if (command === 'draft') console.log(`Drafted: ${draftPicks().map((c) => c.id).join(', ') || 'nothing new'}`);
+  if (command === 'pick') {
+    const known = new Set(currentSpots().map((s) => s.id)), wrong = ids.filter((i) => !known.has(i));
+    if (!ids.length || ids.length > 5 || wrong.length) { console.error(wrong.length ? `Not weak spots: ${wrong.join(', ')}. Copy them from "node engine/analyze.ts".` : 'Pick 1 to 5 weak spots.'); process.exit(1); }
+    console.log(`Drafted: ${pick(ids).map((c) => c.id).join(', ') || 'nothing new; they already have a card waiting'}`);
+  } else if (command === 'draft') console.log(`Drafted: ${draftPicks().map((c) => c.id).join(', ') || 'nothing new'}`);
   else if (command === 'show') {
     const spots = currentSpots();
     for (const c of loadCards().filter((x) => (ids.length ? ids.includes(x.id) : verdicts[x.id]?.verdict !== 'keep' && verdicts[x.id]?.verdict !== 'drop'))) {
@@ -177,5 +187,5 @@ if (import.meta.main) {
       for (const c of undecided) s.verdicts[c.id] ??= { verdict: 'keep', hash: cardHash(c), at: new Date().toISOString() };
     });
     console.log(command === 'ready' ? 'The cards are on the review page.' : command === 'keep' ? `Kept without a review: ${undecided.map((c) => c.id).join(', ') || 'nothing new'}` : 'No problems.');
-  } else { console.error('Usage: node engine/cards.ts draft | show [id ...] | check | ready | keep'); process.exit(1); }
+  } else { console.error('Usage: node engine/cards.ts pick <spot ...> | draft | show [id ...] | check | ready | keep'); process.exit(1); }
 }

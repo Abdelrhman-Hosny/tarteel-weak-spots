@@ -1,5 +1,6 @@
 // Turns the imported mistakes into weak spots: short passages where the same words went wrong in several sessions, best first.
 // Run: node engine/analyze.ts [count]      (prints the top weak spots with their evidence)
+import { sectionOf, takeSection } from './section.ts';
 import { findSimilar, type Match } from './similar.ts';
 import { INDEX, WORDS, lineCount, skeleton, textOf, AYAHS } from './quran.ts';
 import { loadCards, loadImported, loadState, type CardSpec, type Imported, type MistakeKind, type State } from './store.ts';
@@ -128,7 +129,8 @@ if (import.meta.main) {
     console.error('No Tarteel data yet. Import an export first.');
     process.exit(1);
   }
-  const spots = analyze(imported, loadCards(), loadState());
+  const { section, args } = takeSection(process.argv.slice(2)), has = section === undefined ? () => true : sectionOf(section).has;
+  const spots = analyze(imported, loadCards(), loadState()).filter((s) => s.ayahs.some((a) => has(`${s.surah}:${a}`)));
   console.log(`${spots.length} weak spots in the last ${WINDOW_DAYS} days\n`);
-  for (const s of spots.slice(0, Number(process.argv[2] ?? 10))) console.log(printSpot(withSimilar(s)) + '\n');
+  for (const s of spots.slice(0, Number(args[0] ?? 10))) console.log(printSpot(withSimilar(s)) + '\n');
 }

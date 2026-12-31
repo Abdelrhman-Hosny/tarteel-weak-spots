@@ -43,9 +43,9 @@ test('from the file to the Anki deck, and then forgotten', async () => {
   assert.equal((await send('PUT', `/api/verdicts/${card.id}`, { verdict: 'keep', hash: card.hash })).status, 200);
   assert.equal((await send('GET', '/weak-spots.apkg')).status, 200);
   assert.equal((await (await send('GET', '/api/spots')).json()).spots.length, 0, 'a spot with a fresh card is not offered again');
-  for (const name of ['surah-7.json', 'surah-7.html']) writeFileSync(join(process.env.TARTEEL_DATA_DIR!, name), 'x');
+  for (const name of ['section-2.142-252.json', 'section-2.142-252.html']) writeFileSync(join(process.env.TARTEEL_DATA_DIR!, name), 'x');
   await send('POST', '/api/forget');
-  for (const name of ['surah-7.json', 'surah-7.html']) assert.ok(!existsSync(join(process.env.TARTEEL_DATA_DIR!, name)), `${name} is deleted too`);
+  for (const name of ['section-2.142-252.json', 'section-2.142-252.html']) assert.ok(!existsSync(join(process.env.TARTEEL_DATA_DIR!, name)), `${name} is deleted too`);
   const empty = await state();
   assert.deepEqual([empty.data, empty.cards, empty.report], [null, [], 'none']);
 });

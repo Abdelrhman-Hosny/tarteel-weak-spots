@@ -12,7 +12,8 @@
       "Bash(node engine/report.ts:*)",
       "Bash(node engine/rules.ts:*)",
       "Edit(data/what-to-fix.json)",
-      "Edit(data/surah-*.json)"
+      "Edit(data/section-*.json)",
+      "Bash(node engine/anki.ts check)"
     ]
   }
 }

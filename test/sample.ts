@@ -3,7 +3,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-process.env.TARTEEL_DATA_DIR = mkdtempSync(join(tmpdir(), 'tarteel-to-anki-test-'));
+process.env.TARTEEL_DATA_DIR = mkdtempSync(join(tmpdir(), 'tarteel-weak-spots-test-'));
 const { zip } = await import('../engine/apkg.ts');
 const DAY = 86_400_000, NOW = Date.parse('2026-01-31T08:00:00Z');
 

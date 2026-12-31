@@ -1,11 +1,11 @@
 ---
-name: start
-description: Shows someone what they keep getting wrong in their Tarteel recitation and how to fix it, as one page. Use for /start, and whenever they want to get their Tarteel data, see their mistakes or mutashabihat, have the page made or changed, or come back with newer data.
+name: weak-spots
+description: Finds someone's weak spots all over the Quran from their Tarteel mistakes, and shows how to fix them, as one page. Use for /weak-spots, and whenever they want to get their Tarteel data, see their mistakes or mutashabihat, have the page made or changed, or come back with newer data.
 ---
 
 # What to fix, from Tarteel mistakes
 
-For one surah they are revising, use the `surah` skill.
+For one part of the Quran (a surah, some ayahs, a juz, some pages), use the `weak-spots-section` skill.
 
 The result is one page: the mix-ups that keep coming back, how often, what they say instead, where those words belong, and a hint for telling the places apart. They fix it by reciting in Tarteel. Anki is an extra for those who want it. Keep messages short.
 
@@ -36,7 +36,7 @@ Pick up to 12, the first five being the ones to start with. Fewer is fine. Prefe
 - a mistake with a cause you can name. "Said" can be a mishearing, or belong to a neighbouring word: trust what repeats and makes sense.
 
 Then 3 to 6 nearly fixed ones, for encouragement.
-If `find` lists nothing, say so plainly, and offer Anki cards (the `cards` skill): those also cover words they had to peek at.
+If `find` lists nothing, say so plainly, and offer Anki cards (the `weak-spots-anki` skill): those also cover words they had to peek at.
 
 ## 5. Write the page
 For every mix-up, before you write:
@@ -76,4 +76,4 @@ Keep the balance when they ask for changes: enough numbers to make them want to 
 Suggest coming back in three or four weeks with newer data. Then do sections 3 to 5 again: write the notes afresh from the new `find`, reusing hints that still apply, and tell them which mix-ups are gone.
 
 ## 7. Anki, if they want it
-Use the `cards` skill.
+Use the `weak-spots-anki` skill.

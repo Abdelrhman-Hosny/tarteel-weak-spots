@@ -114,7 +114,7 @@ test('words found in five places or fewer are all shown', () => {
   assert.ok(!page.includes('The rest:'));
 });
 
-const surahNotes = (change: (n: Notes) => void = () => {}): Notes => { const n = notes(); n.surah = '5'; n.mixups[0].isMutashabih = true; change(n); return n; };
+const sectionNotes = (change: (n: Notes) => void = () => {}): Notes => { const n = notes(); n.section = '5'; n.mixups[0].isMutashabih = true; change(n); return n; };
 /** 5:103:20 peeked at, with nothing said, on these days. */
 function peeked(list: [daysAgo: number, isWrong: boolean][]) {
   const sessions = list.map(([d], n) => ({ session_id: `p${n}`, started_at: new Date(NOW - d * DAY).toISOString(), ayahs: [id('5:102'), id('5:103')], session_type: 'RECITE', recitation_mode: 'DETECTION' }));
@@ -128,22 +128,22 @@ test('the three months are drawn one by one, and nothing older is', () => {
   for (const label of ['First month', 'Second month', 'Last month']) assert.ok(page.includes(label));
 });
 test('a surah page says which mistakes are mutashabihat', () => {
-  assert.deepEqual(problems(surahNotes(), data), []);
-  const page = render(surahNotes(), data);
+  assert.deepEqual(problems(sectionNotes(), data), []);
+  const page = render(sectionNotes(), data);
   assert.match(page, /Revising Al-Ma'idah/);
   assert.match(page, /Mutashabihat: you mix these up/);
   assert.ok(!page.includes('Not mutashabihat'));
-  const bad = (change: (n: Notes) => void) => problems(surahNotes(change), data).join();
+  const bad = (change: (n: Notes) => void) => problems(sectionNotes(change), data).join();
   assert.match(bad((n) => { delete n.mixups[0].isMutashabih; }), /say in "isMutashabih"/);
   assert.match(bad((n) => { n.mixups[0].isMutashabih = false; }), /so it is mutashabihat/);
-  assert.match(bad((n) => { n.surah = '5:1-50'; }), /5:103: is outside 5:1-50/);
-  assert.match(bad((n) => { n.surah = '115'; }), /no such surah/);
+  assert.match(bad((n) => { n.section = '5:1-50'; }), /5:103: is outside 5:1-50/);
+  assert.match(bad((n) => { n.section = '115'; }), /no such section/);
 });
 test('words they only peek at are found, and shown as not mutashabihat', () => {
   const quiet = peeked([[70, true], [40, true], [20, false], [2, true]]);
   assert.equal(findMixups(quiet).length, 0);
   assert.deepEqual(findStuck(quiet, []).map((s) => s.ref), ['5:103:20']);
-  const n = surahNotes((x) => { Object.assign(x.mixups[0], { isMutashabih: false, similar: [], places: [{ ayah: '5:103', about: 'x', weak: ['5:103:20'], said: [] }] }); });
+  const n = sectionNotes((x) => { Object.assign(x.mixups[0], { isMutashabih: false, similar: [], places: [{ ayah: '5:103', about: 'x', weak: ['5:103:20'], said: [] }] }); });
   assert.deepEqual(problems(n, quiet), []);
   assert.match(render(n, quiet), /Not mutashabihat.*You peek at or skip/s);
   assert.match(problems(n, data).join(), /did not peek at or skip/, 'saying another word there is not a peek');
@@ -170,11 +170,11 @@ test('what used to go wrong and is right now is found, however old, and drawn on
   assert.equal(solved([[4, true], [3, true], [3, true], ...rights(2, 2, 2, 1, 0)]), false, 'a good few days are not enough');
   assert.equal(solved([[400, true], ...rights(...Array.from({ length: 40 }, (_, i) => 399 - i)), [350, true], [340, true], ...rights(80, 60, 40, 20, 0)]), false, 'a rare slip can stay away by chance');
 
-  const n = surahNotes((x) => { x.mixups[0].places[0] = { ayah: '5:102', about: 'x', weak: ['5:102:2'], said: [] }; x.fixed = [{ ayah: '5:103', about: 'x', right: '5:103:20', wrong: '9:8:16', said: [WRONG] }]; });
+  const n = sectionNotes((x) => { x.mixups[0].places[0] = { ayah: '5:102', about: 'x', weak: ['5:102:2'], said: [] }; x.fixed = [{ ayah: '5:103', about: 'x', right: '5:103:20', wrong: '9:8:16', said: [WRONG] }]; });
   assert.ok(!problems(n, all(good), all(good)).some((p) => p.startsWith('fixed')));
   assert.match(problems({ ...n, fixed: [{ ...n.fixed[0], said: ['قليلا'] }] }, all(good)).join(), /not heard there twice/);
   assert.match(problems({ ...n, fixed: [{ ...n.fixed[0], wrong: undefined }] }, all(good)).join(), /needs "wrong"/);
-  assert.match(problems(surahNotes((x) => { x.fixed = n.fixed; }), all(good)).join(), /also in the mix-ups/);
+  assert.match(problems(sectionNotes((x) => { x.fixed = n.fixed; }), all(good)).join(), /also in the mix-ups/);
   for (const lang of ['en', 'ar'] as const) assert.ok(!/undefined|NaN|\{\d|\*\*/.test(render({ ...n, lang }, all(good)).replace(/<style>.*<\/style>/s, '')));
   assert.match(render(n, all(good)), /You now get one thing right that you used to get wrong.*went wrong at these words 3 of 4 times.*right all 5 times/s);
 });

@@ -77,7 +77,7 @@ test('notes cannot carry HTML', () => assert.equal(html('<img src=x>**a**'), '<d
 test('the Anki file is a zip with a collection and the font', async () => {
   const file = await buildApkg(loadCards());
   assert.equal(unzipFile(file, 'collection.anki2')!.subarray(0, 15).toString(), 'SQLite format 3');
-  assert.deepEqual(JSON.parse(unzipFile(file, 'media')!.toString()), { 0: '_AmiriQuran.woff2' });
+  assert.deepEqual(JSON.parse(unzipFile(file, 'media')!.toString()), { 0: '_amiriquran.woff2' });
   saveCards([]);
 });
 

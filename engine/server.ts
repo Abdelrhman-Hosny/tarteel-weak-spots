@@ -7,7 +7,7 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyze, WINDOW_DAYS, withSimilar } from './analyze.ts';
 import { buildApkg } from './apkg.ts';
-import { cardHash, changeLang, draftPicks, html, render } from './cards.ts';
+import { cardHash, changeLang, html, pick, render } from './cards.ts';
 import { ImportError, importZip } from './import.ts';
 import { INDEX, WORDS, surahName, textOf } from './quran.ts';
 import { DATA_DIR, dataPath, loadCards, loadImported, loadState, updateState, type State, type Verdict } from './store.ts';
@@ -104,8 +104,8 @@ const server = createServer(async (req, res) => {
     if (route === 'POST /api/stop-fetch') { fetching?.kill(); return send(200, 'true'); }
     if (route === 'POST /api/forget') {
       fetching?.kill();
-      const surahPages = existsSync(DATA_DIR) ? readdirSync(DATA_DIR).filter((f) => /^surah-\d+\.(json|html)$/.test(f)) : [];
-      for (const name of [...PERSONAL, ...surahPages]) rmSync(dataPath(name), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      const sectionPages = existsSync(DATA_DIR) ? readdirSync(DATA_DIR).filter((f) => /^section-[\w.-]+\.(json|html)$/.test(f)) : [];
+      for (const name of [...PERSONAL, ...sectionPages]) rmSync(dataPath(name), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       cache = null;
       fetchLines = [];
       console.log('FORGOTTEN');
@@ -125,8 +125,7 @@ const server = createServer(async (req, res) => {
     if (route === 'POST /api/picks') {
       const { picks } = await json(req);
       if (!Array.isArray(picks) || !picks.length || picks.length > 5 || !picks.every((p) => INDEX.has(p))) return send(400, '"Pick 1 to 5 weak spots"');
-      updateState((s) => { s.picks = picks; s.areCardsReady = false; });
-      draftPicks();
+      pick(picks);
       updateState((s) => { s.events.picked = new Date().toISOString(); });
       console.log(`PICKED ${picks.join(' ')}`);
       return send(200, 'true');

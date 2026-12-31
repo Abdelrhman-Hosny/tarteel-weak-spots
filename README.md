@@ -1,15 +1,23 @@
-# Tarteel to Anki
+# Tarteel Weak Spots
 
-Shows you what you keep getting wrong when you recite the Quran in [Tarteel](https://tarteel.ai), and how to fix it.
+Three skills for [Claude Code](https://claude.com/claude-code) that find what you keep getting wrong when you recite the Quran in [Tarteel](https://tarteel.ai), and show you how to fix it.
 
-You get one page. For each mix-up it shows:
+| Skill | What it does |
+|---|---|
+| `/weak-spots` | Your weak spots **all over the Quran**, on one page |
+| `/weak-spots-section` | Your weak spots in **the part you choose**: a surah, a few ayahs, a juz, some pages. Also what you used to get wrong there and now get right |
+| `/weak-spots-anki` | Your weak spots **as Anki cards**, added to Anki for you. You are asked first if you want to review them |
+
+You can also just say it: "I'm revising Al-Jathiyah", "what do I get wrong in juz 30?", "make Anki cards from these".
+
+For each mix-up, the page shows:
 
 - how often it happened in each of the last three months, so you see your progress
 - the right words, and what you say instead
 - the similar ayahs behind the mix-up, and what each one is about
 - a short hint for telling them apart, and the ayahs to recite
 
-You then fix it by reciting in Tarteel. If you use Anki, you can also turn your weak spots into a few cards.
+You then fix it by reciting in Tarteel.
 
 ## Start
 
@@ -17,23 +25,22 @@ You need [Claude Code](https://claude.com/claude-code), [Node.js](https://nodejs
 
 1. Download this repository: press **Code**, then **Download ZIP**, and unzip it. Or use `git clone`.
 2. Open the folder in Claude Code.
-3. Type `/start`.
+3. Type `/weak-spots`.
 
 Claude opens the app in your browser and goes through it with you:
 
 1. **Your data.** A window opens on Tarteel's website and you sign in there. Your sessions and mistakes are then downloaded for you. You can also do this part yourself; the page explains how. Any phone and any Tarteel plan will do.
 2. **What to fix.** Claude goes through your mistakes, looks up the similar ayahs and makes your page.
-3. **Anki, if you like.** Pick a few weak spots, review the cards if you want to, then download one file and open it in Anki, on a computer or a phone.
 
 Come back in a few weeks with new data to see what changed.
 
-## What you can ask for
+## Anki cards
 
-| Say | You get |
-|---|---|
-| `/start` | Your data from Tarteel, then one page with the mix-ups that keep coming back |
-| `/surah Al-A'raf`, or "I'm revising Al-A'raf" | Your most common mistakes in that surah, which come from similar ayahs (mutashabihat) and which don't, a hint for each, and what you used to get wrong and now get right |
-| `/cards` | A few Anki cards. Claude asks if you want to review them first. If you do, you press Keep, Fix, Drop or Comment on each one in the browser, and only the cards you keep go into the file |
+`/weak-spots-anki` drafts a few cards and asks if you want to review them. If you do, you press Keep, Fix, Drop or Comment on each one in the browser. Then the cards you keep are added to the deck "Quran::Weak spots".
+
+For that, Anki must be open on your computer, with the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on: in Anki, **Tools**, **Add-ons**, **Get Add-ons**, code `2055492159`, then restart Anki. The cards go in through the open-source [Anki MCP server](https://github.com/ankimcp/anki-mcp-server), which is downloaded the first time. Cards that are already there are updated and keep their progress; nothing is ever deleted.
+
+Only use Anki on your phone? Download the cards as one file from the app and open it there.
 
 Without Claude, run `npm install` and `npm start`. You get the Anki cards with simpler notes, but not the page: its hints need Claude.
 
@@ -50,12 +57,13 @@ Without Claude, run `npm install` and `npm start`. You get the Anki cards with s
 
 - Tarteel's export also contains mistakes you removed or corrected, without marking them. That is why something must go wrong in at least 3 sessions within 90 days to count, and why the counts can include slips you fixed yourself.
 - The ayah text and the counts come from the app. The hints and the short lines about each ayah are written by Claude, so check them if something reads wrong.
-- Importing a newer Anki file updates your cards and keeps your progress.
+- Add the cards either directly or with the downloaded file, not both, or you get them twice. Doing the same again updates your cards and keeps your progress.
 
 ## Credits
 
 - Quran text and page layout: [quran.com](https://quran.com)
 - Rules for similar ayahs: [Raed Alshehri](https://raed-alshehri.github.io/mutashabihat/) and [ahmadjz](https://github.com/ahmadjz/quran-mutashabihat), read from their sites and not copied into this repository
+- Adding cards to Anki: [Anki MCP server](https://github.com/ankimcp/anki-mcp-server) and [AnkiConnect](https://git.sr.ht/~foosoft/anki-connect)
 - Font: [Amiri Quran](https://github.com/aliftype/amiri), [SIL Open Font License](web/OFL.txt)
 
 The code is under the [MIT licence](LICENSE); the Quran text and the font keep their own terms. This project is not affiliated with Tarteel.

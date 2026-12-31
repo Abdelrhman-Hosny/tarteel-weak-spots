@@ -4,12 +4,13 @@
 //      node engine/report.ts look "<words>"      every place in the Quran with these words (check each "only here" with this)
 //      node engine/report.ts read 10:93-96       ayahs with their word numbers
 //      node engine/report.ts build               checks the notes and writes data/what-to-fix.html
-// One surah, or a part of a long one, with data/surah-7.json as the notes and data/surah-7.html as the page:
-//      node engine/report.ts find 25 --surah 7   (or --surah 2:142-252)
-//      node engine/report.ts build --surah 7
+// One section, with its own notes and page in data/ ("find" prints their names):
+//      node engine/report.ts find 25 --section 2:142-252   (or 7, 78-114, 2:142-3:92, juz 30, pages 50-60)
+//      node engine/report.ts build --section 2:142-252
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { change, compare, findMixups, findSolved, findStuck, history, isNearlyFixed, isSolved, past, prepare, trend, wrong, type Data, type Dot, type History, type Mixup as Found, type Rate } from './mixups.ts';
 import { AYAHS, INDEX, WORDS, arabicDigits, surahName, textOf } from './quran.ts';
+import { sectionOf, takeSection } from './section.ts';
 import { findPhrase } from './similar.ts';
 import { dataPath, loadImported, updateState, type Imported } from './store.ts';
 
@@ -18,10 +19,10 @@ export interface Place { ayah: string; about: string; weak: string[]; said: stri
 export interface Similar { heading?: string; /** the words these places share: the page counts them. Up to 5 places are all shown; of more, a few are shown and the rest listed */ phrase: string; places: { words: string; weak: string[]; about: string }[] }
 /** A short quote from a book or a teacher, in Arabic, with its Quran words as references. */
 export interface Quote { text: string; source: string; url?: string }
-export interface MixupNote { /** on a surah page: do similar ayahs cause it? */ isMutashabih?: boolean; title: string; places: Place[]; hints: string[]; quote?: Quote; more?: string[]; similar: Similar[]; recite: string[] }
-/** On the main page: nearly fixed in these three months. On a surah page: used to go wrong at any time, and is right now; `wrong` may be left out if they only peeked or skipped. */
+export interface MixupNote { /** on a section page: do similar ayahs cause it? */ isMutashabih?: boolean; title: string; places: Place[]; hints: string[]; quote?: Quote; more?: string[]; similar: Similar[]; recite: string[] }
+/** On the main page: nearly fixed in these three months. On a section page: used to go wrong at any time, and is right now; `wrong` may be left out if they only peeked or skipped. */
 export interface FixedNote { ayah: string; about: string; right: string; wrong?: string; said: string[]; quote?: Quote }
-export interface Notes { lang: 'ar' | 'en'; /** a surah page: "7" or "2:142-252" */ surah?: string; mixups: MixupNote[]; fixed: FixedNote[] }
+export interface Notes { lang: 'ar' | 'en'; /** a page for one section, such as "7", "2:142-252" or "juz 30" */ section?: string; mixups: MixupNote[]; fixed: FixedNote[] }
 
 const FIRST = 5, MAX_MIXUPS = 12, MAX_HINTS = 3, LONG_AYAH = 32, MAX_RECITE = 12, MAX_EXAMPLES = 5, MAX_PHRASE_EXAMPLES = 3, MAX_REFS = 20, MAX_QUOTE = 220, ENOUGH = 8, MAX_SOLVED = 5, MAX_PAST_DOTS = 20;
 
@@ -41,13 +42,6 @@ function ayahRange(text: string): string[] {
   const out = m ? Array.from({ length: Math.max(0, Number(m[3] ?? m[2]) - Number(m[2]) + 1) }, (_, i) => `${m[1]}:${Number(m[2]) + i}`) : [];
   if (!out.length || out.some((a) => !INDEX.has(`${a}:1`))) throw new Error(`no such ayahs: ${text}`);
   return out;
-}
-
-/** "7" or "2:142-252" as a test for ayah keys. */
-function scopeOf(surah: string): (ayah: string) => boolean {
-  const m = /^(\d+)(?::(\d+)-(\d+))?$/.exec(surah);
-  if (!m || !INDEX.has(`${m[1]}:1:1`)) throw new Error(`no such surah: ${surah}; write 7 or 2:142-252`);
-  return (ayah) => { const [s, a] = ayah.split(':'); return s === m[1] && (!m[2] || (Number(a) >= Number(m[2]) && Number(a) <= Number(m[3]))); };
 }
 
 /** Were these words said there in two sessions or more, at any time? */
@@ -71,13 +65,13 @@ export function problems(notes: Notes, data: Data, all: Data = data): string[] {
     if (own.length > MAX_QUOTE) out.push(`${where} quote: is long; keep the sentence that settles it, ${MAX_QUOTE} letters at most`);
     if (q.url && !/^https:\/\//.test(q.url)) out.push(`${where} quote: "url" must start with https://`);
   };
-  const inScope = notes.surah ? attempt('surah', () => scopeOf(notes.surah!)) : undefined;
+  const inScope = notes.section ? attempt('section', () => sectionOf(notes.section!).has) : undefined;
   if (!['ar', 'en'].includes(notes.lang)) out.push('lang: must be "ar" or "en"');
   if (!notes.mixups?.length || notes.mixups.length > MAX_MIXUPS) out.push(`mixups: write 1 to ${MAX_MIXUPS}`);
   (notes.mixups ?? []).forEach((m, n) => {
     const at = `mix-up ${n + 1}`, shown = new Set([...m.places.map((p) => p.ayah), ...m.similar.flatMap((s) => s.places.map((p) => ayahOf(p.words)))]);
     text(`${at} title`, m.title);
-    if (notes.surah && typeof m.isMutashabih !== 'boolean') out.push(`${at}: say in "isMutashabih" whether similar ayahs cause it, true or false`);
+    if (notes.section && typeof m.isMutashabih !== 'boolean') out.push(`${at}: say in "isMutashabih" whether similar ayahs cause it, true or false`);
     if (m.isMutashabih === true && !m.similar.length && m.places.length < 2) out.push(`${at}: is marked as mutashabihat, so show the ayah it is confused with in "similar"`);
     if (m.isMutashabih === false && m.similar.length) out.push(`${at}: has similar places, so it is mutashabihat; set "isMutashabih" to true or leave them out`);
     if (!m.places.length) out.push(`${at}: has no places`);
@@ -89,7 +83,7 @@ export function problems(notes: Notes, data: Data, all: Data = data): string[] {
     for (const p of m.places) {
       const here = `${at}, ${p.ayah}`;
       text(`${here} about`, p.about);
-      if (inScope && !inScope(p.ayah)) out.push(`${here}: is outside ${notes.surah}`);
+      if (inScope && !inScope(p.ayah)) out.push(`${here}: is outside ${notes.section}`);
       if (!p.from && p.said.length) out.push(`${here}: "said" needs "from", where those words really are`);
       if (p.note) text(`${here} note`, p.note);
       if (!recited.includes(p.ayah)) out.push(`${here}: is not in "recite"`);
@@ -119,17 +113,17 @@ export function problems(notes: Notes, data: Data, all: Data = data): string[] {
       }
     });
   });
-  if (notes.surah && (notes.fixed?.length ?? 0) > MAX_SOLVED) out.push(`fixed: ${MAX_SOLVED} at most`);
+  if (notes.section && (notes.fixed?.length ?? 0) > MAX_SOLVED) out.push(`fixed: ${MAX_SOLVED} at most`);
   for (const f of notes.fixed ?? []) {
     const here = `fixed ${f.ayah}`;
     text(`${here} about`, f.about);
     quote(here, f.quote);
-    if (f.wrong) attempt(here, () => range(f.wrong!)); else if (!notes.surah || f.said.length) out.push(`${here}: needs "wrong", where the words they said really are`);
+    if (f.wrong) attempt(here, () => range(f.wrong!)); else if (!notes.section || f.said.length) out.push(`${here}: needs "wrong", where the words they said really are`);
     const right = attempt(here, () => refsOf(f.right));
     if (!right) continue;
     if (ayahOf(f.right) !== f.ayah) out.push(`${here}: "right" must be words of this ayah`);
-    else if (notes.surah) {
-      if (inScope && !inScope(f.ayah)) out.push(`${here}: is outside ${notes.surah}`);
+    else if (notes.section) {
+      if (inScope && !inScope(f.ayah)) out.push(`${here}: is outside ${notes.section}`);
       if (!isSolved(past(all, f.ayah, right), all.now)) out.push(`${here}: is not clearly right by now; use what "find" lists under USED TO GO WRONG`);
       if (f.wrong && !wasSaid(all, f.ayah, f.said, right)) out.push(`${here}: "said" was not heard there twice; copy it from "find"`);
       if (notes.mixups?.some((m) => m.places.some((p) => p.ayah === f.ayah && p.weak.some((w) => { const a = attempt(here, () => range(w)), b = range(f.right); return a && a[0] <= b[1] + 3 && a[1] >= b[0] - 3; })))) out.push(`${here}: these words are also in the mix-ups; keep one of the two`);
@@ -143,7 +137,7 @@ const LABELS = {
     months: ['First month', 'Second month', 'Last month'], of: (a: number, b: number) => (b ? `${a} of ${b} wrong` : 'not recited'),
     trend: { always: 'Wrong every time', right: (n: number) => `Right the last ${n} times`, still: 'Still wrong', worse: 'Worse', better: 'Better', same: 'No change' },
     title: 'What to fix', headline: { better: (n: number) => `Last month was better, but ${n === 1 ? 'this mix-up is' : `these ${n} mix-ups are`} still there`, worse: (n: number) => `More went wrong last month. ${n === 1 ? 'Start with this mix-up' : `Start with these ${n} mix-ups`}`, same: (n: number) => (n === 1 ? 'This mix-up keeps coming back' : `These ${n} mix-ups keep coming back`) },
-    surah: (name: string) => `Revising ${name}`, stuck: (x: string) => `You peek at or skip ${x}`, mutashabih: 'Mutashabihat: you mix these up with other ayahs', other: 'Not mutashabihat: the words just don\'t come',
+    section: (name: string) => `Revising ${name}`, stuck: (x: string) => `You peek at or skip ${x}`, mutashabih: 'Mutashabihat: you mix these up with other ayahs', other: 'Not mutashabihat: the words just don\'t come',
     sum: (all: number, similar: number) => (similar === all ? `${all === 1 ? 'This mistake keeps' : `These ${all} mistakes keep`} coming back, and ${all === 1 ? 'it comes' : 'all of them come'} from mutashabihat.` : !similar ? `${all === 1 ? 'This mistake keeps' : `These ${all} mistakes keep`} coming back. ${all === 1 ? 'It does not come' : 'None of them come'} from mutashabihat.` : `These ${all} mistakes keep coming back. ${similar} of them come${similar === 1 ? 's' : ''} from mutashabihat.`),
     few: 'You recited these ayahs only a few times in the three months, so take this as a sign and not a habit.',
     progress: 'Ayahs with a mistake', same: 'Counting only the ayahs you recited in all three months.',
@@ -161,7 +155,7 @@ const LABELS = {
     months: ['الشهر الأول', 'الشهر الثاني', 'الشهر الأخير'], of: (a: number, b: number) => (b ? `${arabicDigits(a)} خطأ من ${arabicDigits(b)}` : 'لم تُقرأ'),
     trend: { always: 'خطأ في كل مرة', right: (n: number) => `صحيحة آخر ${arabicDigits(n)} مرات`, still: 'ما زال الخطأ', worse: 'أسوأ', better: 'أفضل', same: 'لم يتغير' },
     title: 'ما الذي تصلحه', headline: { better: () => 'شهرك الأخير أفضل، لكن هذه الأخطاء ما زالت تتكرر', worse: () => 'زادت الأخطاء في الشهر الأخير، فابدأ بهذه', same: () => 'هذه الأخطاء ما زالت تتكرر' },
-    surah: (name: string) => `مراجعة ${name}`, stuck: (x: string) => `تتوقف عند ${x} أو تتركها`, mutashabih: 'من المتشابهات: تختلط عليك بآيات أخرى', other: 'ليست من المتشابهات: الكلمة لا تحضرك فقط',
+    section: (name: string) => `مراجعة ${name}`, stuck: (x: string) => `تتوقف عند ${x} أو تتركها`, mutashabih: 'من المتشابهات: تختلط عليك بآيات أخرى', other: 'ليست من المتشابهات: الكلمة لا تحضرك فقط',
     sum: (all: number, similar: number) => `الأخطاء المتكررة: ${arabicDigits(all)}، منها ${arabicDigits(similar)} من المتشابهات.`,
     few: 'قرأت هذه الآيات مرات قليلة في الأشهر الثلاثة، فهذه علامة وليست عادة.',
     progress: 'الآيات التي فيها خطأ', same: 'في الآيات التي قرأتها في الأشهر الثلاثة فقط.',
@@ -218,8 +212,8 @@ export function render(notes: Notes, data: Data, everything: Data = data): strin
     const passages = m.recite.map((r) => `<p class="w"><b>${name(r)}</b></p>${arabic(ayahRange(r).map((a) => `${textOf(INDEX.get(`${a}:1`)!, lastWord(a), weak).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')} <span class="no">﴿${arabicDigits(a.split(':')[1])}﴾</span>`).join(' '))}`);
     return `<details class="recite"><summary>${t.recite}${m.recite.map(name).join(t.join)}</summary>${passages.join('')}</details>`;
   };
-  // On a surah page the mutashabihat come first, each part still in the order of the notes.
-  const mixups = notes.surah ? [...notes.mixups.filter((m) => m.isMutashabih), ...notes.mixups.filter((m) => !m.isMutashabih)] : notes.mixups, similars = mixups.filter((m) => m.isMutashabih).length;
+  // On a section page the mutashabihat come first, each part still in the order of the notes.
+  const mixups = notes.section ? [...notes.mixups.filter((m) => m.isMutashabih), ...notes.mixups.filter((m) => !m.isMutashabih)] : notes.mixups, similars = mixups.filter((m) => m.isMutashabih).length;
   const articles = mixups.map((m, i) => `<article><h2>${num(i + 1)}. ${inline(m.title)}</h2>${m.places.map(place).join('')}<div class="hint"><b>${t.hint}</b>${m.hints.map((h) => `<p>${inline(h)}</p>`).join('')}${quoted(m.quote)}</div>${similar(m)}${recite(m)}</article>`);
   const both = (f: FixedNote) => {
     const weak = new Set([f.right, f.wrong ?? f.right].flatMap(refsOf)), ayahs = [...new Set([f.ayah, ayahOf(f.wrong ?? f.right)])];
@@ -229,7 +223,7 @@ export function render(notes: Notes, data: Data, everything: Data = data): strin
     const { before, since } = past(everything, f.ayah, refsOf(f.right)), right = inline(`{${f.right}}`);
     return `<div class="slip"><p class="w"><b>${name(f.ayah)}</b><span>${t.trend.right(since.length)}</span></p><p class="past">${dotted([...before, ...since].slice(-MAX_PAST_DOTS))}</p><p class="sub">${t.was(wrong(before), before.length, fullDay(before.at(-1)!.at), since.length)}</p><p class="about">${inline(f.about)}</p><p class="say">${f.wrong ? `${t.used(inline(`{${f.wrong}}`))}. ${t.instead(right)}` : t.usedStuck(right)}</p>${quoted(f.quote)}${both(f)}</div>`;
   };
-  const fixed = (notes.fixed ?? []).map((f) => notes.surah ? solved(f) : `<div class="slip">${counts(f.ayah, history(data, f.ayah, f.said, refsOf(f.right)))}<p class="about">${inline(f.about)}</p><p class="say">${t.not(inline(`{${f.right}}`), inline(`{${f.wrong}}`))}</p>${quoted(f.quote)}${both(f)}</div>`);
+  const fixed = (notes.fixed ?? []).map((f) => notes.section ? solved(f) : `<div class="slip">${counts(f.ayah, history(data, f.ayah, f.said, refsOf(f.right)))}<p class="about">${inline(f.about)}</p><p class="say">${t.not(inline(`{${f.right}}`), inline(`{${f.wrong}}`))}</p>${quoted(f.quote)}${both(f)}</div>`);
 
   const { all, surahs } = compare(data), points = all ? change(all) : 0, mood = points <= -3 ? 'better' : points >= 3 ? 'worse' : 'same';
   const up = surahs.filter((r) => change(r) <= -5).slice(0, 4), flat = surahs.filter((r) => change(r) >= 0).slice(-3);
@@ -237,11 +231,11 @@ export function render(notes: Notes, data: Data, everything: Data = data): strin
   const table = up.length + flat.length ? `<table><thead><tr><th scope="col">${t.table}</th>${t.months.map((m) => `<th scope="col">${m}</th>`).join('')}</tr></thead><tbody>${rows(t.up, up)}${rows(t.flat, flat)}</tbody></table>` : '';
   const progress = all ? `<figure><figcaption>${t.progress}</figcaption>${all.months.map((m, n) => `<div class="bar"><span>${t.months[n]}</span><span><i style="width:${m}%"></i></span><b>${num(m)}%</b></div>`).join('')}<p class="sub">${t.same}</p></figure>` : '';
   const part = (title: string, list: string[]) => (list.length ? `<p class="part">${title}</p>${list.join('\n')}` : '');
-  const title = notes.surah ? t.surah(notes.surah.includes(':') ? name(notes.surah) : surahName(Number(notes.surah), lang)) : t.title, until = `<p class="sub">${t.until(day(data.now - 89 * 86_400_000), day(data.now))}</p>`;
+  const title = notes.section ? t.section(sectionOf(notes.section).title(lang)) : t.title, until = `<p class="sub">${t.until(day(data.now - 89 * 86_400_000), day(data.now))}</p>`;
   const how = `<p class="sub">${t.advice}</p><p class="sub"><span class="dots key"><i class="x"></i></span> ${t.wrong} <span class="dots key second"><i></i></span> ${t.right}</p>`;
   // Most mistakes resting on one or two slips is too little to call a habit.
   const slips = mixups.flatMap((m) => m.places.map((p) => wrong(history(data, p.ayah, p.said, p.weak.flatMap(refsOf)).months.flat()))), few = slips.filter((n) => n < 3).length * 2 > slips.length ? `<p class="sub">${t.few}</p>` : '';
-  const top = notes.surah ? `<h1>${title}</h1><p class="sub">${t.sum(articles.length, similars)}</p>${fixed.length ? `<p class="sub">${t.solvedSum(fixed.length)} <a href="#fixed">${t.see}</a></p>` : ''}${few}${until}${progress}${how}${part(t.mutashabih, articles.slice(0, similars))}${part(t.other, articles.slice(similars))}`
+  const top = notes.section ? `<h1>${title}</h1><p class="sub">${t.sum(articles.length, similars)}</p>${fixed.length ? `<p class="sub">${t.solvedSum(fixed.length)} <a href="#fixed">${t.see}</a></p>` : ''}${few}${until}${progress}${how}${part(t.mutashabih, articles.slice(0, similars))}${part(t.other, articles.slice(similars))}`
     : `<h1>${t.headline[mood](articles.length)}</h1>${until}${progress}${table}
 <p class="part">${t.first}</p>${how}
 ${articles.slice(0, FIRST).join('\n')}${part(t.then, articles.slice(FIRST))}`;
@@ -251,7 +245,7 @@ ${articles.slice(0, FIRST).join('\n')}${part(t.then, articles.slice(FIRST))}`;
 <style>@font-face{font-family:"Amiri Quran";src:url(data:font/woff2;base64,${font}) format("woff2")}
 ${css}</style></head><body><main>
 ${top}
-${fixed.length ? `<p class="part" id="fixed">${notes.surah ? t.solved : t.fixed}</p>${notes.surah ? `<p class="sub">${t.past}</p>` : ''}<div class="fixed">${fixed.join('')}</div>` : ''}<p class="sub end">${t.caught}</p>
+${fixed.length ? `<p class="part" id="fixed">${notes.section ? t.solved : t.fixed}</p>${notes.section ? `<p class="sub">${t.past}</p>` : ''}<div class="fixed">${fixed.join('')}</div>` : ''}<p class="sub end">${t.caught}</p>
 </main></body></html>
 `;
 }
@@ -270,7 +264,7 @@ function printFound(f: Found, counts?: string): string {
 }
 
 function main(argv: string[]) {
-  const flag = argv.indexOf('--surah'), surah = flag < 0 ? undefined : argv[flag + 1] ?? '', [command, ...args] = flag < 0 ? argv : argv.toSpliced(flag, 2);
+  const { section, args: [command, ...args] } = takeSection(argv), part = section === undefined ? undefined : sectionOf(section);
   if (command === 'look') {
     const hits = findPhrase(args.join(' ')), MAX = 40;
     console.log(`${hits.length} places`);
@@ -282,22 +276,23 @@ function main(argv: string[]) {
     for (const a of args.flatMap(ayahRange)) console.log(`${a}: ${numbered(INDEX.get(`${a}:1`)!, lastWord(a))}`);
     return;
   }
-  if (command !== 'find' && command !== 'build') throw new Error('Usage: node engine/report.ts find [count] | look "<words>" | read 10:93-96 | build   (find and build also take --surah 7)');
+  if (command !== 'find' && command !== 'build') throw new Error('Usage: node engine/report.ts find [count] | look "<words>" | read 10:93-96 | build   (find and build also take --section 2:142-252)');
   const imported = loadImported();
   if (!imported) throw new Error('No Tarteel data yet. Import an export first.');
-  const base = surah === undefined ? 'what-to-fix' : `surah-${surah.split(':')[0]}`, file = `${base}.json`;
+  const base = part ? `section-${part.slug}` : 'what-to-fix', file = `${base}.json`;
   if (command === 'build' && !existsSync(dataPath(file))) throw new Error(`Write data/${file} first.`);
   const notes = command === 'build' ? JSON.parse(readFileSync(dataPath(file), 'utf-8')) as Notes : undefined;
-  if (notes && surah !== undefined && notes.surah !== surah) throw new Error(`data/${file} needs "surah": "${surah}"`);
-  if (notes && surah === undefined && notes.surah) throw new Error('These are the notes of one surah; build them with --surah');
-  const scope = surah === undefined ? undefined : scopeOf(surah), data = prepare(imported, scope), everything = scope && prepare(imported, scope, Infinity);
-  if (surah !== undefined && imported.sessions.some((s) => s.ayahs.length) && !data.visits.size) throw new Error(`Tarteel has not checked a recitation of this in the last three months, so there is nothing to show yet.`);
+  if (notes && part && sectionOf(notes.section ?? '').slug !== part.slug) throw new Error(`data/${file} needs "section": "${section}"`);
+  if (notes && !part && notes.section) throw new Error('These are the notes of one section; build them with --section');
+  const scope = part?.has, data = prepare(imported, scope), everything = scope && prepare(imported, scope, Infinity);
+  if (part && imported.sessions.some((s) => s.ayahs.length) && !data.visits.size) throw new Error(`Tarteel has not checked a recitation of this in the last three months, so there is nothing to show yet.`);
   if (!data.visits.size) throw new Error('This data does not say which ayahs were recited, so there is nothing to compare. Use the export from Tarteel\'s website.');
-  if (command === 'find' && surah !== undefined) {
-    // A surah recited only a few times in three months has little that went wrong three times; twice then has to do.
+  if (command === 'find' && part) {
+    // A section recited only a few times in three months has little that went wrong three times; twice then has to do.
     const search = (min?: number) => { const mixups = findMixups(data, min); return [...mixups, ...findStuck(data, mixups, min)].sort((a, b) => b.score - a.score); };
     const often = search(), found = often.length >= ENOUGH ? often : search(2), { all } = compare(data), count = Number(args[0] ?? 25);
     const visits = [...data.visits.values()].map((v) => v.length).sort((a, b) => a - b);
+    console.log(`${part.title('en')}. Notes go in data/${file}, with "section": "${section}".`);
     console.log(`${data.visits.size} ayahs recited in three months, most of them about ${visits[visits.length >> 1]} times.${all ? ` Ayahs with a mistake, month by month: ${all.months.join('%, ')}%.` : ''}${found === often ? '' : ' Few recitations, so this also lists what went wrong only twice: call those a sign, not a habit.'}`);
     console.log(`\nMISTAKES THAT CAME BACK: ${found.length}, showing ${Math.min(count, found.length)}\n\n${found.slice(0, count).map((f) => printFound(f)).join('\n\n')}`);
     const solved = findSolved(everything!);
@@ -316,7 +311,7 @@ function main(argv: string[]) {
   const wrongs = problems(notes!, data, everything);
   if (wrongs.length) throw new Error(`Fix these in data/${file}, then build again:\n${wrongs.map((p) => `- ${p}`).join('\n')}`);
   writeFileSync(dataPath(`${base}.html`), render(notes!, data, everything));
-  if (surah === undefined) updateState((s) => { s.reportFor = imported.importedAt; });
+  if (!part) updateState((s) => { s.reportFor = imported.importedAt; });
   console.log(`Built ${dataPath(`${base}.html`)}`);
 }
 if (import.meta.main) {
