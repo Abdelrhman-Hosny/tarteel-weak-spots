@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { sampleZip } from './sample.ts';
 
 const { convert, importZip, ImportError, unzipFile } = await import('../engine/import.ts');
-const { currentSpots, changeLang, draftPicks, problems, typedWords, render, planSpan, cardHash, html } = await import('../engine/cards.ts');
+const { currentSpots, changeLang, draftPicks, problems, typedWords, render, planSpan, cardHash, html, passageHtml } = await import('../engine/cards.ts');
 const { withSimilar } = await import('../engine/analyze.ts');
 const { DATA_DIR, updateState, saveCards, loadCards } = await import('../engine/store.ts');
 const { WORDS, fromTarteel, indexOf, lineCount } = await import('../engine/quran.ts');
@@ -36,8 +36,8 @@ test('a drafted card is valid, and recites on past the weak words', () => {
   assert.deepEqual(problems(card), []);
   assert.ok(indexOf(card.recite[0]) < indexOf('6:144:24') && indexOf(card.recite[1]) > indexOf('6:144:36'));
   const r = render(card);
-  assert.match(r.front, /سورة الأنعام: أكمل إلى أول الآية ١٤٥/);
-  assert.ok(!r.front.includes('**') && r.answer.includes('**'));
+  assert.match(r.title, /سورة الأنعام: أكمل إلى أول الآية ١٤٥/);
+  assert.ok(!r.cue.includes('**') && r.answer.includes('**'));
   assert.equal(draftPicks().length, 0, 'the same pick is not drafted twice');
 });
 test('every place in the Quran gives a span that fits on a card', () => {
@@ -57,7 +57,7 @@ test('every place in the Quran gives a span that fits on a card', () => {
 test('switching the language redoes drafts but not notes written by hand', () => {
   const [card] = loadCards();
   changeLang('en');
-  assert.match(render(loadCards()[0]).front + loadCards()[0].rules[0], /Surah .*Ayah 144/s);
+  assert.match(render(loadCards()[0]).title + loadCards()[0].rules[0], /Surah .*Ayah 144/s);
   saveCards([{ ...loadCards()[0], rules: ['mine {6:144:24}'] }]);
   changeLang('ar');
   assert.deepEqual([loadCards()[0].lang, loadCards()[0].rules], ['en', ['mine {6:144:24}']]);
@@ -128,6 +128,12 @@ test('what goes wrong is only in the closed part of a card', () => {
   assert.match(problems(each).join(), /^recites [\d.]+ lines; the most is 5$/);
   assert.deepEqual(problems({ ...each, isLong: true }), [], 'two ayahs mixed up with each other, on a longer card they asked for');
   assert.ok(problems({ ...card, mistakes: [{ right: '6:131' }] }).length, 'the right words must be named');
+});
+
+test('the answer goes on in the line of the front, where the gap was', () => {
+  const r = { title: 'T', cue: 'قبل', answer: '**بعد** آخر', back: '', folds: [] }, start = '<div class="title" dir="auto">T</div><div class="ayah" dir="rtl">قبل <span class="';
+  assert.equal(passageHtml(r, false), `${start}gap">[...]</span></div>`);
+  assert.equal(passageHtml(r, true), `${start}said" id="answer"><b>بعد</b> آخر</span></div>`);
 });
 
 test('each similar wording has its own closed part that counts its places, shows the closest and names the rest', () => {

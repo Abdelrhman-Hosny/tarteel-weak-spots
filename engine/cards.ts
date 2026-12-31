@@ -119,8 +119,8 @@ const cite = (from: string, to: string, lang: Lang, weak: string[] = []) => {
   return `﴿${isFrom ? '… ' : ''}${text}${goesOn ? ' …' : ''}﴾ [${surahName(w.surah, lang)}: ${n}]`;
 };
 
-/** `folds` are the closed parts of the back. */
-export interface Rendered { front: string; answer: string; back: string; folds: { title: string; text: string }[] }
+/** The front is the title and the cue; `answer` goes on from the cue in the same line. `folds` are the closed parts of the back. */
+export interface Rendered { title: string; cue: string; answer: string; back: string; folds: { title: string; text: string }[] }
 /** Plain text with **bold**, ~~struck through~~ and quiet lines that start with "~ "; html() turns it into what the page and Anki show. */
 export function render(card: CardSpec): Rendered {
   const { lang } = card;
@@ -130,7 +130,7 @@ export function render(card: CardSpec): Rendered {
   const title = lang === 'ar'
     ? `سورة ${name}: أكمل إلى ${isWhole ? 'آخر' : isOpening ? 'أول' : 'وسط'} الآية ${n}`
     : `Surah ${name}: continue to the ${isWhole ? 'end' : isOpening ? 'start' : 'middle'} of ayah ${n}`;
-  const cue = card.cue ? `${textOf(indexOf(card.cue[0]), indexOf(card.cue[1]))} ...` : lang === 'ar' ? 'من أول السورة ...' : 'From the start of the surah ...';
+  const cue = card.cue ? `${textOf(indexOf(card.cue[0]), indexOf(card.cue[1]))}` : '';
   const words = (line: string, mark: string) => line.replace(PLACE, (_, from: string, to?: string) => {
     const a = indexOf(from), b = to ? indexOf(from.replace(/\d+$/, to)) : a;
     return `${mark}${textOf(a, b).replace(/ ?[\u06D6-\u06DC]+$/, '')}${mark}`;
@@ -155,7 +155,7 @@ export function render(card: CardSpec): Rendered {
   });
   const quote = card.quote ? [`«${words(card.quote.text, '**')}»`, `~ ${card.quote.source}`] : [];
   const folds = [{ title: lang === 'ar' ? 'خطئي' : 'My mistake', text: mistakes.join('\n') }, ...similar, { title: lang === 'ar' ? 'المعنى' : 'The meaning', text: meaningText(card.meaning ?? [], lang) }].filter((f) => f.text);
-  return { front: `${title}\n\n${cue}`, answer: textOf(start, end, new Set(card.weak)), back: [...rules, ...quote].join('\n'), folds };
+  return { title, cue, answer: textOf(start, end, new Set(card.weak)), back: [...rules, ...quote].join('\n'), folds };
 }
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 /** In a line with English, each Arabic piece is a block with its own direction. Without it, "114 has X. 164 has Y" shows the 164 on the wrong side of X,
@@ -170,6 +170,10 @@ const isMixed = (line: string) => /[a-z]/i.test(line) && !line.startsWith('﴿')
 // A quiet line that starts in Arabic is a source: it runs from the right even with a site's name in it.
 const QUIET = ' style="font-size:.85em;opacity:.75"';
 export const html = (s: string) => s.split('\n').map((l) => ({ line: l.replace(/^~ /, ''), isQuiet: l.startsWith('~ ') })).map(({ line, isQuiet }) => `<div dir="auto"${isQuiet ? QUIET : ''}>${(isMixed(line) && !(isQuiet && /^[\u0621-\u06ED]/.test(line)) ? mixed(escape(line)) : escape(line).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/~~(.+?)~~/g, `<s style="${STRIKE}">$1</s>`)) || '&nbsp;'}</div>`).join('');
+
+/** The passage as one running text, like a cloze: the gap on the front is where the answer appears on the back, and the words before it stay in place. */
+export const passageHtml = (r: Rendered, isOpen: boolean) => `<div class="title" dir="auto">${escape(r.title)}</div><div class="ayah" dir="rtl">${r.cue ? `${escape(r.cue)} ` : ''}${isOpen
+  ? `<span class="said" id="answer">${escape(r.answer).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}</span>` : '<span class="gap">[...]</span>'}</div>`;
 
 /** The closed parts, the same on the review page and in Anki */
 export const foldsHtml = (r: Rendered) => r.folds.map((f) => `<details dir="${/[a-z]/i.test(f.title) ? 'ltr' : 'rtl'}"><summary>${f.title}</summary>${html(f.text)}</details>`).join('');
@@ -274,7 +278,7 @@ if (import.meta.main) {
     for (const c of loadCards().filter((x) => (ids.length ? ids.includes(x.id) : verdicts[x.id]?.verdict !== 'keep' && verdicts[x.id]?.verdict !== 'drop'))) {
       const r = render(c), spot = spots.find((s) => s.words.some((w) => c.weak.includes(w.ref))), v = verdicts[c.id];
       console.log(`===== ${c.id} (recites ${lineCount(indexOf(c.recite[0]), indexOf(c.recite[1])).toFixed(1)} lines)${v ? `  verdict: ${v.verdict}${v.comment ? ` "${v.comment}"` : ''}` : ''}`);
-      console.log(`${r.front}\n[${r.answer}]\n--- back\n${r.back}\n${r.folds.map((f) => `--- ${f.title}\n${f.text}\n`).join('')}--- evidence\n${spot ? printSpot(withSimilar(spot)) : 'none left'}\n`);
+      console.log(`${r.title}\n${r.cue} [${r.answer}]\n--- back\n${r.back}\n${r.folds.map((f) => `--- ${f.title}\n${f.text}\n`).join('')}--- evidence\n${spot ? printSpot(withSimilar(spot)) : 'none left'}\n`);
     }
   } else if (command === 'check' || command === 'ready' || command === 'keep') {
     const said = new Set((loadImported()?.mistakes ?? []).flatMap((m) => skeleton(m.said).split(' ')));

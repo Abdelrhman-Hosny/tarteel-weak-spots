@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
-import { foldsHtml, html, render } from './cards.ts';
+import { foldsHtml, passageHtml, html, render } from './cards.ts';
 import { INDEX, WORDS } from './quran.ts';
 import type { CardSpec } from './store.ts';
 
@@ -15,20 +15,20 @@ export const DECK_NAME = 'Quran::Weak spots', MODEL_NAME = 'Quran weak spot';
 export const FONT = '_amiriquran.woff2';
 export const FIELDS = ['Prompt', 'Passage', 'Notes', 'Similar', 'Id'];
 export const CARD_CSS = `@font-face { font-family: "Amiri Quran"; src: url("${FONT}"); }
-.card { font-family: "Amiri Quran", "Geeza Pro", "Noto Naskh Arabic", serif; font-size: 24px; line-height: 2; text-align: center; color: #1d2421; background: #fff; max-width: 680px; margin: 0 auto; padding: 0 12px; }
-.passage { color: #1f5fbf; } .passage b { color: #9a4a00; font-weight: inherit; }
+.card { font-family: "Amiri Quran", "Geeza Pro", "Noto Naskh Arabic", serif; font-size: 24px; line-height: 2; text-align: start; color: #1d2421; background: #fff; max-width: 680px; margin: 0 auto; padding: 0 12px; }
+.title { font-size: 19px; opacity: .75; } .said, .gap { color: #1f5fbf; } .said b { color: #9a4a00; font-weight: inherit; }
 .notes { font-size: 20px; } .notes b, details b { color: #9a4a00; font-weight: inherit; }
 details { font-size: 19px; } summary { font-size: 15px; opacity: .75; cursor: pointer; }
 .nightMode.card, .nightMode .card, .night_mode .card { color: #e3e8e4; background: #1c2320; }
-.nightMode .passage, .night_mode .passage { color: #7fb0ff; }
-.nightMode b, .nightMode .passage b, .night_mode b, .night_mode .passage b { color: #ffc35c; }`;
-export const FRONT = '<div class="prompt">{{Prompt}}</div>';
-export const BACK = `{{FrontSide}}<hr id="answer"><div class="passage">{{Passage}}</div><hr><div class="notes">{{Notes}}</div>{{Similar}}`;
+.nightMode .said, .nightMode .gap, .night_mode .said, .night_mode .gap { color: #7fb0ff; }
+.nightMode b, .nightMode .said b, .night_mode b, .night_mode .said b { color: #ffc35c; }`;
+export const FRONT = '{{Prompt}}';
+export const BACK = `{{Passage}}<hr><div class="notes">{{Notes}}</div>{{Similar}}`;
 
 /** A card as an Anki note. The Id stays the same for good, so a later version finds the same note; it is unique even after starting over. */
 export function noteOf(card: CardSpec) {
   const r = render(card), surah = WORDS[INDEX.get(card.recite[0])!].surah;
-  const fields: Record<string, string> = { Prompt: html(r.front), Passage: html(r.answer), Notes: html(r.back), Similar: foldsHtml(r), Id: `${card.id}-${Date.parse(card.createdAt).toString(36)}` };
+  const fields: Record<string, string> = { Prompt: passageHtml(r, false), Passage: passageHtml(r, true), Notes: html(r.back), Similar: foldsHtml(r), Id: `${card.id}-${Date.parse(card.createdAt).toString(36)}` };
   return { fields, tags: ['tarteel', `surah::${String(surah).padStart(3, '0')}`] };
 }
 

@@ -9,20 +9,22 @@ const { sectionOf, takeSection } = await import('../engine/section.ts');
 const card = (id: string): CardSpec => ({ id, batch: 1, createdAt: '2026-01-01T00:00:00.000Z', spot: '5:103:20', lang: 'en', cue: ['5:102:1', '5:102:8'], recite: ['5:103:1', '5:103:21'], weak: ['5:103:20'], rules: ['It is {5:103:20-21}.'], similar: [] });
 /** An Anki that keeps notes in memory and answers like the MCP server. */
 function fakeAnki(spoil = (html: string) => html) {
-  const notes: { noteId: number; fields: Record<string, { value: string }> }[] = [], used: string[] = [], models: string[] = [], media: string[] = [];
+  const notes: { noteId: number; fields: Record<string, { value: string }> }[] = [], used: string[] = [], models: string[] = [], media: string[] = [], look = { Front: '', Back: '' };
   const fields = (f: Record<string, string>) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, { value: spoil(v).normalize('NFC') }]));
   const call = async (tool: string, args: any = {}): Promise<any> => {
     used.push(tool);
+    if (tool === 'modelTemplates') return { templates: { Recite: look } };
+    if (tool === 'updateModelTemplates') Object.assign(look, args.templates.Recite);
     if (tool === 'modelNames') return { modelNames: models };
     if (tool === 'storeMediaFile') media.push(args.filename.toLowerCase());
-    if (tool === 'createModel') { models.push(args.modelName); assert.ok(media.some((m) => args.css.includes(`url("${m}")`)), 'the note type finds its font'); }
+    if (tool === 'createModel') { Object.assign(look, args.cardTemplates[0]); models.push(args.modelName); assert.ok(media.some((m) => args.css.includes(`url("${m}")`)), 'the note type finds its font'); }
     if (tool === 'findNotes') return { noteIds: notes.filter((n) => args.query.includes(`"Id:${n.fields.Id.value}"`)).map((n) => n.noteId) };
     if (tool === 'notesInfo') return { notes: notes.filter((n) => args.notes.includes(n.noteId)) };
     if (tool === 'addNotes') for (const n of args.notes) notes.push({ noteId: notes.length + 1, fields: fields(n.fields) });
     if (tool === 'updateNoteFields') Object.assign(notes.find((n) => n.noteId === args.note.id)!.fields, fields(args.note.fields));
     return {};
   };
-  return { notes, used, call };
+  return { notes, used, look, call };
 }
 test('cards are added once, then updated in place, and nothing is ever deleted', async () => {
   const anki = fakeAnki(), changed = { ...card('t0002'), rules: ['Only here.'] };
@@ -32,6 +34,15 @@ test('cards are added once, then updated in place, and nothing is ever deleted',
   assert.equal(anki.notes.length, 2);
   assert.equal(anki.used.filter((t) => t === 'createModel').length, 1);
   assert.ok(!anki.used.some((t) => /delete|forget|due|suspend|rate|sync/i.test(t)));
+});
+test('cards already in Anki get a new look once', async () => {
+  const anki = fakeAnki(), updates = () => anki.used.filter((t) => t === 'updateModelTemplates').length;
+  await addToAnki([card('t0001')], anki.call);
+  const now = anki.look.Back;
+  assert.equal(updates(), 0);
+  anki.look.Back = 'an older version';
+  for (let i = 0; i < 2; i++) await addToAnki([card('t0001')], anki.call);
+  assert.deepEqual([updates(), anki.look.Back], [1, now]);
 });
 test('text that arrives in Anki changed is reported', async () => {
   await assert.rejects(addToAnki([card('t0001')], fakeAnki((s) => s.replace(/\u064e/g, '')).call), /not have these cards as they should be: t0001/);

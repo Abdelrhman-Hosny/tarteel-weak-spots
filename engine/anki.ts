@@ -68,6 +68,14 @@ export async function addToAnki(cards: CardSpec[], call: Call): Promise<{ added:
     await call('storeMediaFile', { filename: FONT, data: readFileSync(new URL('../web/AmiriQuran.woff2', import.meta.url)).toString('base64') });
     await call('createModel', { modelName: MODEL_NAME, inOrderFields: FIELDS, css: CARD_CSS, cardTemplates: [{ Name: 'Recite', Front: FRONT, Back: BACK }] });
   }
+  else {
+    // Cards made by an older version get the new look. Someone's own styling stays as long as the design is the same.
+    const { templates } = await call('modelTemplates', { modelName: MODEL_NAME }), old = templates?.Recite;
+    if (old && (old.Front !== FRONT || old.Back !== BACK)) {
+      await call('updateModelTemplates', { modelName: MODEL_NAME, templates: { Recite: { Front: FRONT, Back: BACK } } });
+      await call('updateModelStyling', { modelName: MODEL_NAME, css: CARD_CSS });
+    }
+  }
   const before = await find(), missing = notes.filter((n) => !before.has(n.fields.Id));
   for (const n of notes) {
     const there = before.get(n.fields.Id);
