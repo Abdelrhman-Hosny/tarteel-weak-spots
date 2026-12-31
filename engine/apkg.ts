@@ -23,7 +23,7 @@ details { font-size: 19px; } summary { font-size: 15px; opacity: .75; cursor: po
 .nightMode .passage, .night_mode .passage { color: #7fb0ff; }
 .nightMode b, .nightMode .passage b, .night_mode b, .night_mode .passage b { color: #ffc35c; }`;
 export const FRONT = '<div class="prompt">{{Prompt}}</div>';
-export const BACK = `{{FrontSide}}<hr id="answer"><div class="passage">{{Passage}}</div><hr><div class="notes">{{Notes}}</div>{{#Similar}}<details><summary>مواضع مشابهة · Similar ayahs</summary>{{Similar}}</details>{{/Similar}}`;
+export const BACK = `{{FrontSide}}<hr id="answer"><div class="passage">{{Passage}}</div><hr><div class="notes">{{Notes}}</div>{{#Similar}}<details><summary>خطئي · My mistake</summary>{{Similar}}</details>{{/Similar}}`;
 
 /** A card as an Anki note. The Id stays the same for good, so a later version finds the same note; it is unique even after starting over. */
 export function noteOf(card: CardSpec) {

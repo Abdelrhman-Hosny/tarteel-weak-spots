@@ -102,7 +102,7 @@ export function render(card: CardSpec): Rendered {
     return `${mark}${textOf(a, b).replace(/ ?[\u06D6-\u06DC]+$/, '')}${mark}`;
   });
   const rules = card.rules.map((r) => words(r, '**'));
-  // Only the right words are colored, and the wrong ones are struck through, so the eye does not learn them.
+  // Seeing the wrong words at every repetition would teach them. They go in the closed part of the card, for the days it went wrong.
   const ayahOf = (ref: string) => ref.split(':')[1], isOneAyah = new Set((card.mistakes ?? []).map((m) => ayahOf(m.right))).size < 2;
   const mistakes = (card.mistakes ?? []).map((m) => {
     const at = isOneAyah ? '' : lang === 'ar' ? `${arabicDigits(ayahOf(m.right))}: ` : `Ayah ${ayahOf(m.right)}: `;
@@ -110,8 +110,8 @@ export function render(card: CardSpec): Rendered {
     if (lang === 'ar') return said ? `✗ ${at}تقول: ${said}، والصواب: ${right}` : `✗ ${at}تتوقف أو تخطئ عند: ${right}`;
     return said ? `✗ ${at}You say ${said}. It is ${right}` : `✗ ${at}You get stuck or slip at ${right}`;
   });
-  const more = card.similar.flatMap((s) => [...(s.note ? [s.note] : []), cite(s.from, s.to, lang)]);
-  return { front: `${title}\n\n${cue}`, answer: textOf(start, end, new Set(card.weak)), back: [...mistakes, ...rules].join('\n'), more: more.join('\n') };
+  const more = [...mistakes, ...card.similar.flatMap((s) => [...(s.note ? [s.note] : []), cite(s.from, s.to, lang)])];
+  return { front: `${title}\n\n${cue}`, answer: textOf(start, end, new Set(card.weak)), back: rules.join('\n'), more: more.join('\n') };
 }
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 /** In a line with English, each Arabic piece is a block with its own direction. Without it, "114 has X. 164 has Y" shows the 164 on the wrong side of X,

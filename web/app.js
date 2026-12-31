@@ -217,7 +217,7 @@ function cardNode(c) {
     el('div', { class: 'ar', lang: 'ar', html: c.front }),
     el('button', { type: 'button', class: 'show', 'data-f': 'show', 'aria-expanded': String(isOpen), onclick: () => toggle(c.id) }, el('kbd', {}, 's'), isOpen ? 'Hide answer' : 'Show answer'),
     isOpen ? el('div', { class: 'answer' }, el('div', { class: 'ar passage', lang: 'ar', html: c.answer }), el('div', { class: 'ar notes', html: c.back }),
-      c.more ? el('details', { class: 'more', open: true }, el('summary', {}, 'Similar ayahs'), el('div', { class: 'ar notes', html: c.more })) : null) : null,
+      c.more ? el('details', { class: 'more' }, el('summary', {}, 'خطئي · My mistake'), el('div', { class: 'ar notes', html: c.more })) : null) : null,
     el('div', { class: 'verdict' }, ...VERDICTS.map(([verdict, dropReason, text, key]) => el('button', { type: 'button', 'data-v': verdict, 'data-f': key,
       'aria-pressed': String(v?.verdict === verdict && v.dropReason === dropReason), onclick: () => choose(c.id, verdict, dropReason) }, el('kbd', {}, key), text))),
     needsText ? el('textarea', { dir: 'auto', 'data-f': 'text', 'aria-label': 'What should change?', placeholder: v.verdict === 'fix' ? 'What should change?' : 'What do you want to say or ask?', oninput: (e) => saveText(c.id, e.target.value), onblur: (e) => saveText(c.id, e.target.value, true) }, v.comment ?? '') : null);

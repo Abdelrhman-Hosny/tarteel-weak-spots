@@ -95,19 +95,19 @@ test('sessions Tarteel did not check do not count as reciting', () => {
   assert.deepEqual(sessions.map((s) => s.ayahs.length), [1, 0, 0]);
 });
 
-test('the back of a card says first what goes wrong', () => {
+test('what goes wrong is only in the closed part of a card', () => {
   const card = { id: 't1', batch: 1, createdAt: '2026-01-01T00:00:00.000Z', spot: '6:131:10', lang: 'en' as const, cue: null, recite: ['6:131:1', '6:131:11'] as [string, string], weak: ['6:131:10'], rules: ['A hint.'], similar: [],
     mistakes: [{ right: '6:131:10', said: '{11:117:8}' }, { right: '6:131:2' }] };
-  const lines = render(card).back.split('\n');
+  const lines = render(card).more.split('\n');
   assert.match(lines[0], /^✗ You say [^*]+\. It is \*\*[^*]+\*\*$/);
   assert.match(lines[1], /^✗ You get stuck or slip at \*\*/);
-  assert.equal(lines[2], 'A hint.');
+  assert.equal(render(card).back, 'A hint.');
   for (const lang of ['en', 'ar'] as const) {
-    const shown = html(render({ ...card, lang }).back);
+    const shown = html(render({ ...card, lang }).more);
     assert.match(shown, /<s [^>]*text-underline-offset:-[^>]*>[^<~]+<\/s>/);
     assert.ok(!shown.includes('~~') && !shown.includes('**'));
   }
-  assert.match(render({ ...card, lang: 'ar' }).back, /^✗ تقول: .+، والصواب: \*\*/);
-  assert.match(render({ ...card, mistakes: [{ right: '6:131:2' }, { right: '6:132:7' }] }).back, /^✗ Ayah 131: .*\n✗ Ayah 132: /);
+  assert.match(render({ ...card, lang: 'ar' }).more, /^✗ تقول: .+، والصواب: \*\*/);
+  assert.match(render({ ...card, mistakes: [{ right: '6:131:2' }, { right: '6:132:7' }] }).more, /^✗ Ayah 131: .*\n✗ Ayah 132: /);
   assert.ok(problems({ ...card, mistakes: [{ right: '6:131' }] }).length, 'the right words must be named');
 });
