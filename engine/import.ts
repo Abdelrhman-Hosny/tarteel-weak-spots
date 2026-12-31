@@ -1,11 +1,10 @@
 // Reads a Tarteel data export (the zip, or its unzipped folder) and keeps only what the cards need: sessions and mistakes.
 // Run: node engine/import.ts <export.zip | folder>
-//      node engine/import.ts --mac      (Apple silicon Mac with the Tarteel app: reads the app's own database, read-only)
+// On a Mac with the Tarteel app, engine/get-mac.ts reads the app's own database instead.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import { fromTarteel } from './quran.ts';
+import { AYAHS, fromTarteel } from './quran.ts';
 import { saveImported, updateState, type Imported, type MistakeKind } from './store.ts';
 
 const KINDS = ['PEEKED_WORDS', 'INCORRECT_WORDS', 'MISSED_WORDS', 'EXTRA_WORDS', 'INCORRECT_TASHKEEL'];
@@ -52,7 +51,7 @@ export function convert(rawSessions: RawSession[], rawMistakes: RawMistake[]): I
   return { importedAt: new Date().toISOString(), source: 'export', hidesRemoved: false, sessions, mistakes };
 }
 
-function save(imported: Imported): Imported {
+export function save(imported: Imported): Imported {
   saveImported(imported);
   updateState((s) => { s.events.imported = imported.importedAt; });
   return imported;
@@ -67,26 +66,45 @@ export function importExport(open: (name: string) => Buffer | null): Imported {
 }
 export const importZip = (zip: Buffer) => importExport((name) => unzipFile(zip, name));
 
-export async function importMac(): Promise<Imported> {
-  const containers = join(homedir(), 'Library/Containers');
-  const files = (existsSync(containers) ? readdirSync(containers) : []).flatMap((c) => {
-    const dir = join(containers, c, 'Data/Library/Application Support/databases');
-    try { return readdirSync(dir).filter((f) => f.endsWith('_tarteel.db')).map((f) => join(dir, f)); } catch { return []; }
-  }).sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
-  if (!files.length) throw new ImportError('No Tarteel app data on this computer. Use the export instead.');
+const NO_ACCESS = 'macOS did not allow reading the Tarteel app\'s data. Quit and reopen the app you use Claude in, try again and press Allow. Or get the data from Tarteel\'s website instead.';
+
+/** The Tarteel app's own database on an Apple silicon Mac, the last used account first; null when there is none yet. */
+export function findMacDatabase(containers: string): string | null {
+  // iPhone and iPad apps are in folders named by a long random id. The first look inside makes macOS ask the person for permission.
+  const ids = existsSync(containers) ? readdirSync(containers).filter((c) => /^[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}$/i.test(c)) : [];
+  let isRefused = false;
+  const files = ids.flatMap((id) => {
+    const dir = join(containers, id, 'Data/Library/Application Support/databases');
+    try {
+      return readdirSync(dir).filter((f) => f.endsWith('_tarteel.db')).map((f) => ({ path: join(dir, f), at: statSync(join(dir, f)).mtimeMs }));
+    } catch (e) {
+      if (['EPERM', 'EACCES'].includes((e as NodeJS.ErrnoException).code ?? '')) isRefused = true;
+      return [];
+    }
+  });
+  if (!files.length && isRefused) throw new ImportError(NO_ACCESS);
+  return files.sort((x, y) => y.at - x.at)[0]?.path ?? null;
+}
+
+/** Reads the app's database, never writes to it. Unlike the export, it knows which mistakes were removed. */
+export async function readMac(path: string): Promise<Imported> {
   const { DatabaseSync } = await import('node:sqlite');
-  const db = new DatabaseSync(files[0], { readOnly: true });
+  const db = new DatabaseSync(path, { readOnly: true });
   try {
-    const sessions = db.prepare('select id session_id, startedAt from session where isDeleted = 0').all() as any[];
+    const sessions = db.prepare('select id, startedAt, sessionType, recitationMode, startSurahNumber, startAyahNumber, endSurahNumber, endAyahNumber from session where isDeleted = 0').all() as any[];
     const mistakes = db.prepare('select sessionId, mistakeType, positions, expectedTranscript, receivedTranscript from mistake where removedAt is null').all() as any[];
+    const ayahs = (s: any) => {
+      const from = AYAHS.indexOf(`${s.startSurahNumber}:${s.startAyahNumber}`), to = AYAHS.indexOf(`${s.endSurahNumber}:${s.endAyahNumber}`);
+      return from < 0 || to < from ? [] : Array.from({ length: to - from + 1 }, (_, n) => from + n + 1);
+    };
     const imported = convert(
-      sessions.map((s) => ({ session_id: s.session_id, started_at: new Date(s.startedAt).toISOString() })),
+      sessions.map((s) => ({ session_id: s.id, started_at: new Date(s.startedAt).toISOString(), session_type: s.sessionType, recitation_mode: s.recitationMode, ayahs: ayahs(s) })),
       mistakes.map((m) => ({
         session_id: m.sessionId, mistake_type: m.mistakeType, expected: m.expectedTranscript, received: m.receivedTranscript, created: '',
-        positions: JSON.parse(m.positions).map((p: any) => ({ surah_number: p.surahNumber, ayah_number: p.ayahNumber, word_number: p.wordNumber })),
+        positions: (JSON.parse(m.positions ?? '[]') as any[]).map((p) => ({ surah_number: p.surahNumber, ayah_number: p.ayahNumber, word_number: p.wordNumber })),
       })),
     );
-    return save({ ...imported, source: 'mac', hidesRemoved: true });
+    return { ...imported, source: 'mac', hidesRemoved: true };
   } finally {
     db.close();
   }
@@ -100,10 +118,9 @@ export function describe(i: Imported): string {
 if (import.meta.main) {
   const path = process.argv[2];
   try {
-    if (!path) throw new ImportError('Usage: node engine/import.ts <export.zip | folder | --mac>');
-    if (path !== '--mac' && !existsSync(path)) throw new ImportError(`No such file: ${path}`);
-    const imported = path === '--mac' ? await importMac()
-      : statSync(path).isDirectory() ? importExport((name) => [join(path, name), join(path, 'data', name)].filter(existsSync).map((p) => readFileSync(p))[0] ?? null)
+    if (!path) throw new ImportError('Usage: node engine/import.ts <export.zip | folder>');
+    if (!existsSync(path)) throw new ImportError(`No such file: ${path}`);
+    const imported = statSync(path).isDirectory() ? importExport((name) => [join(path, name), join(path, 'data', name)].filter(existsSync).map((p) => readFileSync(p))[0] ?? null)
       : importZip(readFileSync(path));
     console.log(`Imported ${describe(imported)}.`);
   } catch (e) {

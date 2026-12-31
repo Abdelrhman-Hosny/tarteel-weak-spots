@@ -21,7 +21,7 @@ You then fix it by reciting in Tarteel.
 
 ## Start
 
-You need [Claude Code](https://claude.com/claude-code), [Node.js](https://nodejs.org) 22.18 or newer, and Chrome or Edge.
+You need [Claude Code](https://claude.com/claude-code) and [Node.js](https://nodejs.org) 22.18 or newer. If you are not on a Mac with an Apple chip, you also need Chrome or Edge.
 
 1. Download this repository: press **Code**, then **Download ZIP**, and unzip it. Or use `git clone`.
 2. Open the folder in Claude Code.
@@ -29,7 +29,9 @@ You need [Claude Code](https://claude.com/claude-code), [Node.js](https://nodejs
 
 Claude opens the app in your browser and goes through it with you:
 
-1. **Your data.** A window opens on Tarteel's website and you sign in there. Your sessions and mistakes are then downloaded for you. You can also do this part yourself; the page explains how. Any phone and any Tarteel plan will do.
+1. **Your data.** Claude checks which computer you have:
+   - **A Mac with an Apple chip (M1 or newer):** Claude helps you install the free [Tarteel app](https://apps.apple.com/app/id1391009396) if you don't have it. You sign in there, press Allow when your Mac asks, and your mistakes are read from the app.
+   - **Any other computer:** a window opens on Tarteel's website and you sign in there. Your sessions and mistakes are then downloaded for you. You can also do this part yourself; the page explains how. Any phone and any Tarteel plan will do.
 2. **What to fix.** Claude goes through your mistakes, looks up the similar ayahs and makes your page.
 
 Come back in a few weeks with new data to see what changed.
@@ -49,13 +51,14 @@ Without Claude, run `npm install` and `npm start`. You get the Anki cards with s
 - Everything is saved in the `data` folder on your computer. Nobody else can see it, and there is no server behind this app.
 - For rules on telling similar ayahs apart, Claude downloads two free collections: [Raed Alshehri's mutashabihat cards](https://raed-alshehri.github.io/mutashabihat/) and [ahmadjz/quran-mutashabihat](https://github.com/ahmadjz/quran-mutashabihat), which cites four classical books. They are searched on your computer; at most a surah number is sent.
 - The app keeps only your sessions and mistakes from the export, and deletes the rest.
-- You type your password on Tarteel's own page. The app does not read it. The sign-in is remembered in `data/browser`, so do not share the `data` folder.
+- On a Mac, the Tarteel app's data is only read, never changed.
+- You type your password in Tarteel's own app or page, and it is never read here. The website sign-in is remembered in `data/browser`, so do not share the `data` folder.
 - When Claude helps you, the mistakes it reads are sent to Anthropic as part of your chat, like anything else you show Claude.
 - "Delete my data from this app", at the bottom of every page, removes all of it.
 
 ## Good to know
 
-- Tarteel's export also contains mistakes you removed or corrected, without marking them. That is why something must go wrong in at least 3 sessions within 90 days to count, and why the counts can include slips you fixed yourself.
+- The export from Tarteel's website also contains mistakes you removed or corrected, without marking them; the Mac app's data leaves out the ones you removed. That is why something must go wrong in at least 3 sessions within 90 days to count, and why the counts can include slips you fixed yourself.
 - The ayah text and the counts come from the app. The hints and the short lines about each ayah are written by Claude, so check them if something reads wrong.
 - Add the cards either directly or with the downloaded file, not both, or you get them twice. Doing the same again updates your cards and keeps your progress.
 

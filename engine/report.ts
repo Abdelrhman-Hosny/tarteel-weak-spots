@@ -1,7 +1,7 @@
 // The page that says what keeps going wrong and how to fix it. The numbers and all ayah text come from the code; Claude writes the
 // titles, hints and context in data/what-to-fix.json, and names words as "surah:ayah:word" or "surah:ayah:first-last".
 // Run: node engine/report.ts find [count]        the mix-ups of the last 90 days, most pressing first, then the nearly fixed ones
-//      node engine/report.ts look "<words>"      every place in the Quran with these words (check each "only here" with this)
+//      node engine/report.ts look "<words>" ...  every place in the Quran with these words (check each "only here" with this)
 //      node engine/report.ts read 10:93-96       ayahs with their word numbers
 //      node engine/report.ts build               checks the notes and writes data/what-to-fix.html
 // One section, with its own notes and page in data/ ("find" prints their names):
@@ -153,7 +153,7 @@ const LABELS = {
   },
   ar: {
     months: ['الشهر الأول', 'الشهر الثاني', 'الشهر الأخير'], of: (a: number, b: number) => (b ? `${arabicDigits(a)} خطأ من ${arabicDigits(b)}` : 'لم تُقرأ'),
-    trend: { always: 'خطأ في كل مرة', right: (n: number) => `صحيحة آخر ${arabicDigits(n)} مرات`, still: 'ما زال الخطأ', worse: 'أسوأ', better: 'أفضل', same: 'لم يتغير' },
+    trend: { always: 'خطأ في كل مرة', right: (n: number) => `صحيحة آخر ${arabicDigits(n)} ${n > 10 ? 'مرة' : 'مرات'}`, still: 'ما زال الخطأ', worse: 'أسوأ', better: 'أفضل', same: 'لم يتغير' },
     title: 'ما الذي تصلحه', headline: { better: () => 'شهرك الأخير أفضل، لكن هذه الأخطاء ما زالت تتكرر', worse: () => 'زادت الأخطاء في الشهر الأخير، فابدأ بهذه', same: () => 'هذه الأخطاء ما زالت تتكرر' },
     section: (name: string) => `مراجعة ${name}`, stuck: (x: string) => `تتوقف عند ${x} أو تتركها`, mutashabih: 'من المتشابهات: تختلط عليك بآيات أخرى', other: 'ليست من المتشابهات: الكلمة لا تحضرك فقط',
     sum: (all: number, similar: number) => `الأخطاء المتكررة: ${arabicDigits(all)}، منها ${arabicDigits(similar)} من المتشابهات.`,
@@ -266,17 +266,20 @@ function printFound(f: Found, counts?: string): string {
 function main(argv: string[]) {
   const { section, args: [command, ...args] } = takeSection(argv), part = section === undefined ? undefined : sectionOf(section);
   if (command === 'look') {
-    const hits = findPhrase(args.join(' ')), MAX = 40;
-    console.log(`${hits.length} places`);
-    for (const [a, b] of hits.slice(0, MAX)) console.log(`${WORDS[a].ref}${b > a ? ` to ${WORDS[b].ref}` : ''} (${surahName(WORDS[a].surah, 'en')}): ${textOf(Math.max(0, a - 4), Math.min(WORDS.length - 1, b + 4), new Set(WORDS.slice(a, b + 1).map((w) => w.ref)))}`);
-    if (hits.length > MAX) console.log(`and ${hits.length - MAX} more`);
+    const MAX = 40;
+    for (const phrase of args) {
+      const hits = findPhrase(phrase);
+      console.log(`"${phrase}": ${hits.length} places`);
+      for (const [a, b] of hits.slice(0, MAX)) console.log(`${WORDS[a].ref}${b > a ? ` to ${WORDS[b].ref}` : ''} (${surahName(WORDS[a].surah, 'en')}): ${textOf(Math.max(0, a - 4), Math.min(WORDS.length - 1, b + 4), new Set(WORDS.slice(a, b + 1).map((w) => w.ref)))}`);
+      if (hits.length > MAX) console.log(`and ${hits.length - MAX} more`);
+    }
     return;
   }
   if (command === 'read') {
     for (const a of args.flatMap(ayahRange)) console.log(`${a}: ${numbered(INDEX.get(`${a}:1`)!, lastWord(a))}`);
     return;
   }
-  if (command !== 'find' && command !== 'build') throw new Error('Usage: node engine/report.ts find [count] | look "<words>" | read 10:93-96 | build   (find and build also take --section 2:142-252)');
+  if (command !== 'find' && command !== 'build') throw new Error('Usage: node engine/report.ts find [count] | look "<words>" ... | read 10:93-96 | build   (find and build also take --section 2:142-252)');
   const imported = loadImported();
   if (!imported) throw new Error('No Tarteel data yet. Import an export first.');
   const base = part ? `section-${part.slug}` : 'what-to-fix', file = `${base}.json`;

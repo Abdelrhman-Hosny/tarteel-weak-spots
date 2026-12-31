@@ -9,6 +9,7 @@ import { analyze, WINDOW_DAYS, withSimilar } from './analyze.ts';
 import { buildApkg } from './apkg.ts';
 import { cardHash, changeLang, html, pick, render } from './cards.ts';
 import { ImportError, importZip } from './import.ts';
+import { macApp } from './get-mac.ts';
 import { INDEX, WORDS, surahName, textOf } from './quran.ts';
 import { DATA_DIR, dataPath, loadCards, loadImported, loadState, updateState, type State, type Verdict } from './store.ts';
 
@@ -36,12 +37,12 @@ function imported(state: State) {
   return cache.imported;
 }
 
-// "Get it for me" runs the same script Claude can run; the page shows what it says.
+// The two buttons run the same scripts Claude can run; the page shows what they say.
 let fetching: ChildProcess | null = null, fetchLines: string[] = [];
-function startFetch() {
+function startFetch(from: 'mac' | 'web') {
   if (fetching) return;
-  fetchLines = ['Opening a browser window…'];
-  fetching = spawn(process.execPath, [fileURLToPath(new URL('./get-export.ts', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
+  fetchLines = [from === 'mac' ? 'Looking for the Tarteel app…' : 'Opening a browser window…'];
+  fetching = spawn(process.execPath, [fileURLToPath(new URL(from === 'mac' ? './get-mac.ts' : './get-export.ts', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
   const add = (d: Buffer) => fetchLines.push(...d.toString().split('\n').filter((l) => l.trim() && !/Warning|--trace/.test(l)));
   fetching.stdout!.on('data', add);
   fetching.stderr!.on('data', add);
@@ -53,7 +54,7 @@ function appState() {
   const state = loadState(), data = imported(state), cards = loadCards();
   const at = data?.sessions.map((s) => s.at) ?? [];
   return {
-    lang: state.lang, picks: state.picks, areCardsReady: state.areCardsReady, report: !existsSync(dataPath('what-to-fix.html')) ? 'none' : state.reportFor === data?.importedAt ? 'ready' : 'old', events: state.events, handled: state.handled, windowDays: WINDOW_DAYS, fetching: { isRunning: !!fetching, lines: fetchLines },
+    mac: macApp(), lang: state.lang, picks: state.picks, areCardsReady: state.areCardsReady, report: !existsSync(dataPath('what-to-fix.html')) ? 'none' : state.reportFor === data?.importedAt ? 'ready' : 'old', events: state.events, handled: state.handled, windowDays: WINDOW_DAYS, fetching: { isRunning: !!fetching, lines: fetchLines },
     data: data && { importedAt: data.importedAt, sessions: data.sessions.length, mistakes: data.mistakes.length, from: at.reduce((a, b) => Math.min(a, b), Infinity), to: at.reduce((a, b) => Math.max(a, b), 0) },
     cards: cards.map((c) => {
       const r = render(c), v = state.verdicts[c.id], hash = cardHash(c);
@@ -100,7 +101,7 @@ const server = createServer(async (req, res) => {
     const { pathname } = new URL(req.url ?? '/', 'http://localhost'), route = `${req.method} ${pathname}`;
     if (route === 'GET /api/state') return send(200, JSON.stringify(appState()));
     if (route === 'GET /api/spots') return send(200, JSON.stringify(shownSpots()));
-    if (route === 'POST /api/fetch') { startFetch(); return send(200, 'true'); }
+    if (route === 'POST /api/fetch') { startFetch((await json(req)).from === 'mac' ? 'mac' : 'web'); return send(200, 'true'); }
     if (route === 'POST /api/stop-fetch') { fetching?.kill(); return send(200, 'true'); }
     if (route === 'POST /api/forget') {
       fetching?.kill();

@@ -7,7 +7,7 @@
 //      node engine/cards.ts keep             check, then keep every undecided card without a review
 import { createHash } from 'node:crypto';
 import { analyze, printSpot, withSimilar, type WeakSpot } from './analyze.ts';
-import { INDEX, WORDS, arabicDigits, canStopAfter, indexOf, lineCount, surahName, textOf } from './quran.ts';
+import { INDEX, WORDS, arabicDigits, canStopAfter, indexOf, lineCount, skeleton, surahName, textOf } from './quran.ts';
 import { loadCards, loadImported, loadState, saveCards, updateState, type CardSpec, type State } from './store.ts';
 
 type Lang = State['lang'];
@@ -129,6 +129,13 @@ export function problems(card: CardSpec): string[] {
   return out;
 }
 
+/** Quran words typed by hand in an English card. What the person said may be typed: Tarteel's own record of it is the only source. */
+export function typedWords(card: CardSpec, said: Set<string>): string[] {
+  if (card.lang === 'ar') return [];
+  return [...card.rules, ...card.similar.map((s) => s.note ?? ''), card.reply ?? ''].flatMap((t) => t.replace(PLACE, '').match(/[\u0621-\u0652\u0670\u0671]{2,}/g) ?? [])
+    .filter((w) => skeleton(w).length > 1 && !said.has(skeleton(w)));
+}
+
 export function currentSpots(): WeakSpot[] {
   const imported = loadImported();
   return imported ? analyze(imported, loadCards(), loadState()) : [];
@@ -178,7 +185,8 @@ if (import.meta.main) {
       console.log(`${r.front}\n[${r.answer}]\n--- back\n${r.back}\n--- more\n${r.more}\n--- evidence\n${spot ? printSpot(withSimilar(spot)) : 'none left'}\n`);
     }
   } else if (command === 'check' || command === 'ready' || command === 'keep') {
-    const bad = loadCards().flatMap((c) => problems(c).map((p) => `${c.id}: ${p}`));
+    const said = new Set((loadImported()?.mistakes ?? []).flatMap((m) => skeleton(m.said).split(' ')));
+    const bad = loadCards().filter((c) => !verdicts[c.id] || verdicts[c.id].verdict !== 'drop').flatMap((c) => [...problems(c), ...typedWords(c, said).map((w) => `${w} is typed; name the word as {surah:ayah:word} instead`)].map((p) => `${c.id}: ${p}`));
     if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
     if (command === 'ready') updateState((s) => { s.areCardsReady = true; });
     const undecided = command === 'keep' ? loadCards().filter((c) => !verdicts[c.id]) : [];

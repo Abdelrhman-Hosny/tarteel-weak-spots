@@ -30,11 +30,20 @@
     <div class="panel" id="have-data" hidden></div>
     <div class="panel" id="get-data">
       <h2 id="get-title">First, I need your mistakes from Tarteel</h2>
-      <p>Tarteel lets you download your own data. It works with a free or a paid account, on any phone.</p>
       <p class="privacy"><b>Your data stays on this computer.</b> There is no account and no server, and it is not shared with other people. The mistakes Claude reads to help you become part of your chat with Claude, like anything else you show it.</p>
-      <div class="row"><button type="button" class="primary" id="fetch">Get it for me</button><button type="button" id="stop-fetch" hidden>Stop</button></div>
+      <div id="way-mac" hidden>
+        <p>You are on a Mac, so your mistakes can come straight from the Tarteel app.</p>
+        <ol class="howto">
+          <li id="mac-install">Install <b>Tarteel</b> from the App Store. It is free, and it is the same app as on your phone. The App Store opens by itself.</li>
+          <li>Tarteel opens. If it asks, sign in with the account you recite with, and leave it open so your recitations can load.</li>
+          <li>Your Mac asks if the app you use Claude in may access data from other apps. Press <b>Allow</b>. The data is only read, never changed.</li>
+        </ol>
+        <div class="row"><button type="button" class="primary" id="fetch-mac">Get it from the app</button></div>
+      </div>
+      <details id="way-web"><summary id="web-title">Get it from Tarteel's website instead</summary>
+      <p>Tarteel lets you download your own data. It works with a free or a paid account, on any phone.</p>
+      <div class="row"><button type="button" id="fetch">Get it for me</button></div>
       <p class="hint">A new browser window opens on Tarteel's website. You sign in there yourself; I never see your password. Then I ask Tarteel for your sessions and mistakes only, wait for the file and bring it in. It usually takes a few minutes. Needs Chrome or Edge.</p>
-      <ol id="fetch-log" aria-live="polite" hidden></ol>
       <details id="myself"><summary>I'd rather do it myself</summary>
         <ol class="howto">
           <li>Open <a href="https://tarteel.ai/export-data" target="_blank" rel="noreferrer">tarteel.ai/export-data</a> on this computer or your phone, and sign in.</li>
@@ -44,6 +53,9 @@
         </ol>
         <label class="drop" id="drop"><input type="file" id="file" accept=".zip"><span id="drop-text"><b>Choose the file</b> or drop it here</span></label>
       </details>
+      </details>
+      <ol id="fetch-log" aria-live="polite" hidden></ol>
+      <div class="row"><button type="button" id="stop-fetch" hidden>Stop</button></div>
     </div>
   </section>
 

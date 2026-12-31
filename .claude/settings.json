@@ -5,6 +5,7 @@
       "Bash(npm install)",
       "Bash(node engine/server.ts)",
       "Bash(node engine/get-export.ts)",
+      "Bash(node engine/get-mac.ts:*)",
       "Bash(node engine/wait.ts:*)",
       "Bash(node engine/analyze.ts:*)",
       "Bash(node engine/cards.ts:*)",
@@ -13,7 +14,8 @@
       "Bash(node engine/rules.ts:*)",
       "Edit(data/what-to-fix.json)",
       "Edit(data/section-*.json)",
-      "Bash(node engine/anki.ts check)"
+      "Bash(node engine/anki.ts check)",
+      "Bash(open data/section-*.html)"
     ]
   }
 }

@@ -13,7 +13,7 @@ The result is one page: the mix-ups that keep coming back, how often, what they 
 First message, before any command, in your own words and in their language:
 - You can show them what they keep getting wrong and how to fix it.
 - For that you first need their mistakes from Tarteel. The data stays on this computer and is not shared with other people. What you read becomes part of this chat with Claude.
-- They will sign in to Tarteel themselves, in a window that opens. You never see the password.
+- They will sign in to Tarteel themselves. You never see the password.
 
 If `data/state.json` exists they have been here before: skip the welcome and carry on where they left off.
 
@@ -23,9 +23,18 @@ If `data/state.json` exists they have been here before: skip the welcome and car
 - Run `node engine/server.ts` in the background. It opens http://localhost:4330/. If the port is busy, the app is probably open already.
 
 ## 3. Get the data
-Tell them to press "Get it for me" on the page, or offer to do it: `node engine/get-export.ts`, in the background. Use one, not both. When it prints SIGN IN, tell them to sign in in the new window. Tarteel usually needs a few minutes.
-If it fails, say what it printed in plain words and point them to "I'd rather do it myself" on the page.
-Meanwhile run `node engine/wait.ts imported` in the background.
+Check which way fits this computer: `node engine/get-mac.ts check`. Then tell them what will happen and start it, unless they already pressed the button on the page: use one, not both. Run it in the background, pass on each line it prints in your own words, and wait for DONE.
+
+**MAC: from the Tarteel app.** `node engine/get-mac.ts`. Before it starts, tell them the three things they do themselves:
+1. INSTALL: if Tarteel is not on this Mac, the App Store opens. They press Get.
+2. OPEN: Tarteel opens. They sign in with the account they recite with and leave it open.
+3. ALLOW: the Mac asks whether the app they use Claude in may access data from other apps. They press Allow. The script stands still until they do, so if nothing happens for a minute, ask if they see that window.
+
+At DONE, tell them how many sessions it found and from when to when, and ask if that looks right. A newly installed app may not have loaded the whole history. If it looks short, let them leave Tarteel open and run it again, or use the website.
+
+**WEBSITE: every other computer,** and Macs where the app does not work out. `node engine/get-export.ts`. At SIGN IN, tell them to sign in in the new window. Tarteel usually needs a few minutes to prepare the file. If it fails, say what it printed in plain words and point them to "I'd rather do it myself" on the page.
+
+If they pressed a button on the page instead, run `node engine/wait.ts imported` in the background.
 
 ## 4. Choose the mix-ups
 `node engine/report.ts find` lists what still goes wrong and what is nearly fixed. It covers the last three months, month by month; older mistakes are left out because people change.
@@ -41,7 +50,7 @@ If `find` lists nothing, say so plainly, and offer Anki cards (the `weak-spots-a
 ## 5. Write the page
 For every mix-up, before you write:
 - `node engine/report.ts read 10:93-96` shows the ayahs with word numbers. Read the ayah and its neighbours.
-- `node engine/report.ts look "<words>"` lists every place with those words. Run it for the right words and for the words they say. **Every "only here", "always", "never" or count on the page must come from a `look`.**
+- `node engine/report.ts look "<words>" "<other words>"` lists every place with those words, for as many phrases as you like in one call. Run it for the right words and for the words they say. **Every "only here", "always", "never" or count on the page must come from a `look`.**
 
 - `node engine/rules.ts 7:123/20:71 7:26/7:57 7:86` prints what is known about telling them apart. Give all your pairs in one call: the ayah that goes wrong, a slash, and the ayah their words come from; or one ayah alone. RULE lines are short memory rules, and usually the best start for a hint. REASON lines are why the wording differs, from the classical books. Neither is certain: many of the rules were written with AI, and they often cover another word in the ayah, so use only what settles this confusion and check it with `look`. If there is no internet or nothing fits, go on without it.
 

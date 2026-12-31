@@ -80,14 +80,23 @@ function renderStart() {
     el('p', {}, `${plural(d.mistakes, 'mistake')} from ${plural(d.sessions, 'session')}, ${day(d.from)} to ${day(d.to)}.`),
     el('div', { class: 'row' }, el('button', { type: 'button', class: 'primary', onclick: () => go('fix') }, 'See what to fix')));
   $('get-title').textContent = d ? 'Bring in newer data' : 'First, I need your mistakes from Tarteel';
-  $('fetch').classList.toggle('primary', !d);
-  $('fetch').disabled = f.isRunning;
-  $('fetch').textContent = f.isRunning ? 'Working…' : 'Get it for me';
+  // On a Mac that can run the Tarteel app, the app comes first and the website is the other way.
+  const isMac = state.mac !== 'none';
+  $('way-mac').hidden = !isMac;
+  $('mac-install').hidden = state.mac === 'installed';
+  $('web-title').hidden = !isMac;
+  if (!isMac) $('way-web').open = true;
+  for (const [id, text, isMain] of [['fetch-mac', 'Get it from the app', true], ['fetch', 'Get it for me', !isMac]]) {
+    $(id).classList.toggle('primary', isMain && !d);
+    $(id).disabled = f.isRunning;
+    $(id).textContent = f.isRunning ? 'Working…' : text;
+  }
   $('stop-fetch').hidden = !f.isRunning;
   $('fetch-log').hidden = !f.lines.length;
-  $('fetch-log').replaceChildren(...f.lines.map((l) => el('li', {}, l.replace(/^[A-Z ]+: /, ''))));
+  $('fetch-log').replaceChildren(...f.lines.map((l) => el('li', {}, l.replace(/^[A-Z ]+: (.)/, (_, c) => c.toUpperCase()))));
 }
-$('fetch').onclick = () => act(() => call('POST', '/api/fetch'));
+$('fetch-mac').onclick = () => act(() => call('POST', '/api/fetch', { from: 'mac' }));
+$('fetch').onclick = () => act(() => call('POST', '/api/fetch', { from: 'web' }));
 $('stop-fetch').onclick = () => act(() => call('POST', '/api/stop-fetch'));
 async function upload(file) {
   if (!file) return;

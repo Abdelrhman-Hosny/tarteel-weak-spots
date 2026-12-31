@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { sampleZip } from './sample.ts';
 
 const { convert, importZip, ImportError, unzipFile } = await import('../engine/import.ts');
-const { currentSpots, changeLang, draftPicks, problems, render, planSpan, cardHash, html } = await import('../engine/cards.ts');
+const { currentSpots, changeLang, draftPicks, problems, typedWords, render, planSpan, cardHash, html } = await import('../engine/cards.ts');
 const { withSimilar } = await import('../engine/analyze.ts');
 const { DATA_DIR, updateState, saveCards, loadCards } = await import('../engine/store.ts');
 const { WORDS, fromTarteel, indexOf, lineCount } = await import('../engine/quran.ts');
@@ -63,6 +63,8 @@ test('mistakes in a card spec are found', () => {
   assert.ok(problems({ ...card, weak: ['6:1:1'] }).length);
   assert.ok(problems({ ...card, weak: ['6:144:999'] }).length);
   assert.ok(problems({ ...card, recite: ['6:144:1', '6:150:1'] }).length);
+  assert.deepEqual(typedWords({ ...card, lang: 'en', similar: [], rules: ['{6:144:24}, not رَبَّكَ', 'opens with فَ'] }, new Set(['ربك'])), []);
+  assert.deepEqual(typedWords({ ...card, lang: 'en', similar: [], rules: ['say فَمَنْ'] }, new Set(['ربك'])), ['فَمَنْ']);
   assert.ok(problems({ ...card, rules: ['{6:999:1}'] }).length);
 });
 test('the hash follows the text the person sees', () => {
