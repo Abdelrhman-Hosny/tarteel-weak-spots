@@ -89,7 +89,7 @@ main { padding-block: 32px 24px; }
 .ar b { font-weight: inherit; color: var(--mark); }
 .passage { color: var(--cloze); }
 .answer { display: grid; gap: 12px; } .answer > * { border-top: 1px solid var(--line); padding-top: 12px; }
-.answer .notes, .answer .more { font-size: 20px; } .more summary { font: 14px var(--ui); }
+.answer .notes, .answer .more { font-size: 20px; } .more summary { font-size: 17px; cursor: pointer; } .more details + details { margin-top: 8px; }
 .request, .reply { border-radius: 6px; padding: 8px 12px; font-size: 14px; white-space: pre-wrap; unicode-bidi: plaintext; background: var(--comment-soft); }
 .reply { background: var(--accent-soft); }
 .show { justify-self: start; min-width: 128px; }

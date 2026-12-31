@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { crc32, deflateRawSync } from 'node:zlib';
-import { html, render } from './cards.ts';
+import { foldsHtml, html, render } from './cards.ts';
 import { INDEX, WORDS } from './quran.ts';
 import type { CardSpec } from './store.ts';
 
@@ -23,12 +23,12 @@ details { font-size: 19px; } summary { font-size: 15px; opacity: .75; cursor: po
 .nightMode .passage, .night_mode .passage { color: #7fb0ff; }
 .nightMode b, .nightMode .passage b, .night_mode b, .night_mode .passage b { color: #ffc35c; }`;
 export const FRONT = '<div class="prompt">{{Prompt}}</div>';
-export const BACK = `{{FrontSide}}<hr id="answer"><div class="passage">{{Passage}}</div><hr><div class="notes">{{Notes}}</div>{{#Similar}}<details><summary>خطئي · My mistake</summary>{{Similar}}</details>{{/Similar}}`;
+export const BACK = `{{FrontSide}}<hr id="answer"><div class="passage">{{Passage}}</div><hr><div class="notes">{{Notes}}</div>{{Similar}}`;
 
 /** A card as an Anki note. The Id stays the same for good, so a later version finds the same note; it is unique even after starting over. */
 export function noteOf(card: CardSpec) {
   const r = render(card), surah = WORDS[INDEX.get(card.recite[0])!].surah;
-  const fields: Record<string, string> = { Prompt: html(r.front), Passage: html(r.answer), Notes: html(r.back), Similar: r.more ? html(r.more) : '', Id: `${card.id}-${Date.parse(card.createdAt).toString(36)}` };
+  const fields: Record<string, string> = { Prompt: html(r.front), Passage: html(r.answer), Notes: html(r.back), Similar: foldsHtml(r), Id: `${card.id}-${Date.parse(card.createdAt).toString(36)}` };
   return { fields, tags: ['tarteel', `surah::${String(surah).padStart(3, '0')}`] };
 }
 

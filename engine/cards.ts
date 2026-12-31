@@ -91,13 +91,16 @@ export function draftCard(spot: WeakSpot, id: string, batch: number, lang: Lang)
 }
 
 const PLACE = /\{(\d+:\d+:\d+)(?:-(\d+))?\}/g;
-const cite = (from: string, to: string, lang: Lang) => {
+const cite = (from: string, to: string, lang: Lang, weak: string[] = []) => {
+  const a = indexOf(from), b = indexOf(to), isFrom = a > 0 && WORDS[a - 1].surah === WORDS[a].surah && !WORDS[a - 1].isMarker, goesOn = !WORDS[b].isMarker && !WORDS[b + 1].isMarker;
   const w = WORDS[indexOf(from)], n = lang === 'ar' ? arabicDigits(w.ayah) : w.ayah;
-  return `﴿${textOf(indexOf(from), indexOf(to)).replace(/ ?﴿[٠-٩]+﴾ ?/g, ' ۝ ').trim()}﴾ [${surahName(w.surah, lang)}: ${n}]`;
+  const text = textOf(a, b, new Set(weak)).replace(/ ?﴿[٠-٩]+﴾ ?/g, ' ۝ ').replace(/ ?[\u06D6-\u06DC]+(\*\*)?$/, '$1').trim();
+  return `﴿${isFrom ? '… ' : ''}${text}${goesOn ? ' …' : ''}﴾ [${surahName(w.surah, lang)}: ${n}]`;
 };
 
-export interface Rendered { front: string; answer: string; back: string; more: string }
-/** Plain text with **bold** and ~~struck through~~; html() turns it into what the page and Anki show. */
+/** `folds` are the closed parts of the back. */
+export interface Rendered { front: string; answer: string; back: string; folds: { title: string; text: string }[] }
+/** Plain text with **bold**, ~~struck through~~ and quiet lines that start with "~ "; html() turns it into what the page and Anki show. */
 export function render(card: CardSpec): Rendered {
   const { lang } = card;
   const start = indexOf(card.recite[0]), end = indexOf(card.recite[1]), last = WORDS[end];
@@ -120,8 +123,10 @@ export function render(card: CardSpec): Rendered {
     if (lang === 'ar') return said ? `✗ ${at}تقول: ${said}، والصواب: ${right}` : `✗ ${at}تتوقف أو تخطئ عند: ${right}`;
     return said ? `✗ ${at}You say ${said}. It is ${right}` : `✗ ${at}You get stuck or slip at ${right}`;
   });
-  const more = [...mistakes, ...card.similar.flatMap((s) => [...(s.note ? [s.note] : []), cite(s.from, s.to, lang)])];
-  return { front: `${title}\n\n${cue}`, answer: textOf(start, end, new Set(card.weak)), back: rules.join('\n'), more: more.join('\n') };
+  const similar = card.similar.flatMap((s) => [...(s.note ? [words(s.note, '**')] : []), cite(s.from, s.to, lang, s.weak), ...(s.about ? [`~ ${words(s.about, '**')}`] : [])]);
+  const quote = card.quote ? [`«${words(card.quote.text, '**')}»`, `~ ${card.quote.source}`] : [];
+  const folds = [{ title: lang === 'ar' ? 'خطئي' : 'My mistake', text: mistakes.join('\n') }, { title: lang === 'ar' ? 'المواضع المتشابهة' : 'The similar places', text: similar.join('\n') }].filter((f) => f.text);
+  return { front: `${title}\n\n${cue}`, answer: textOf(start, end, new Set(card.weak)), back: [...(card.about ? [`~ ${words(card.about, '**')}`] : []), ...rules, ...quote].join('\n'), folds };
 }
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 /** In a line with English, each Arabic piece is a block with its own direction. Without it, "114 has X. 164 has Y" shows the 164 on the wrong side of X,
@@ -133,7 +138,11 @@ const mixed = (line: string) => line
   .replace(/<s .+?<\/s>|\*\*(.+?)\*\*|[\u0621-\u06ED]+(?: [\u0621-\u06ED]+)*/g, (said, bold) => { if (said.startsWith('<s ')) return said; const tag = bold ? 'b' : 'bdi'; return `<${tag} dir="auto" style="display:inline-block;white-space:normal">${bold ?? said}</${tag}>`; })
   .replace(/(<(b|bdi|s) dir="auto"[^>]*>[^<]*<\/\2>)([.,:;?!)]+)/g, '<span style="white-space:nowrap">$1$3</span>');
 const isMixed = (line: string) => /[a-z]/i.test(line) && !line.startsWith('﴿');
-export const html = (s: string) => s.split('\n').map((line) => `<div dir="auto">${(isMixed(line) ? mixed(escape(line)) : escape(line).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/~~(.+?)~~/g, `<s style="${STRIKE}">$1</s>`)) || '&nbsp;'}</div>`).join('');
+const QUIET = ' style="font-size:.85em;opacity:.75"';
+export const html = (s: string) => s.split('\n').map((l) => ({ line: l.replace(/^~ /, ''), isQuiet: l.startsWith('~ ') })).map(({ line, isQuiet }) => `<div dir="auto"${isQuiet ? QUIET : ''}>${(isMixed(line) ? mixed(escape(line)) : escape(line).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/~~(.+?)~~/g, `<s style="${STRIKE}">$1</s>`)) || '&nbsp;'}</div>`).join('');
+
+/** The closed parts, the same on the review page and in Anki */
+export const foldsHtml = (r: Rendered) => r.folds.map((f) => `<details dir="${/[a-z]/i.test(f.title) ? 'ltr' : 'rtl'}"><summary>${f.title}</summary>${html(f.text)}</details>`).join('');
 
 /** Changes when the text the person approved changes. */
 export const cardHash = (card: CardSpec) => createHash('sha1').update(JSON.stringify(render(card))).digest('hex').slice(0, 12);
@@ -148,7 +157,7 @@ export function problems(card: CardSpec): string[] {
   }
   if ((card.mistakes?.length ?? 0) > MAX_MISTAKES) out.push(`names more than ${MAX_MISTAKES} mistakes`);
   for (const m of card.mistakes ?? []) if (!/^\d+:\d+:\d+(-\d+)?$/.test(m.right)) out.push(`mistakes: "right" must be words like 6:121:17 or 6:121:17-19, not "${m.right}"`);
-  for (const r of [...card.rules, ...(card.mistakes ?? []).flatMap((m) => [`{${m.right}}`, m.said ?? ''])]) {
+  for (const r of [...card.rules, card.about ?? '', card.quote?.text ?? '', ...card.similar.flatMap((s) => [s.note ?? '', s.about ?? '', ...(s.weak ?? []).map((w) => `{${w}}`)]), ...(card.mistakes ?? []).flatMap((m) => [`{${m.right}}`, m.said ?? ''])]) {
     for (const [, from, to] of r.matchAll(PLACE)) { place(from); if (to) place(from.replace(/\d+$/, to)); }
     if (/[\u06D6-\u06ED\u0671]/.test(r.replace(PLACE, ''))) out.push('a rule has typed mushaf text; name the words as {surah:ayah:word} instead');
   }
@@ -166,7 +175,7 @@ export function problems(card: CardSpec): string[] {
 
 /** Quran words typed by hand in an English card. What the person said may be typed: Tarteel's own record of it is the only source. */
 export function typedWords(card: CardSpec, said: Set<string>): string[] {
-  return [...(card.mistakes ?? []).map((m) => m.said ?? ''), ...(card.lang === 'ar' ? [] : [...card.rules, ...card.similar.map((s) => s.note ?? ''), card.reply ?? ''])].flatMap((t) => t.replace(PLACE, '').match(/[\u0621-\u0652\u0670\u0671]{2,}/g) ?? [])
+  return [...(card.mistakes ?? []).map((m) => m.said ?? ''), ...(card.lang === 'ar' ? [] : [...card.rules, card.about ?? '', ...card.similar.flatMap((s) => [s.note ?? '', s.about ?? '']), card.reply ?? ''])].flatMap((t) => t.replace(PLACE, '').match(/[\u0621-\u0652\u0670\u0671]{2,}/g) ?? [])
     .filter((w) => skeleton(w).length > 1 && !said.has(skeleton(w)));
 }
 
@@ -216,11 +225,11 @@ if (import.meta.main) {
     for (const c of loadCards().filter((x) => (ids.length ? ids.includes(x.id) : verdicts[x.id]?.verdict !== 'keep' && verdicts[x.id]?.verdict !== 'drop'))) {
       const r = render(c), spot = spots.find((s) => s.words.some((w) => c.weak.includes(w.ref))), v = verdicts[c.id];
       console.log(`===== ${c.id} (recites ${lineCount(indexOf(c.recite[0]), indexOf(c.recite[1])).toFixed(1)} lines)${v ? `  verdict: ${v.verdict}${v.comment ? ` "${v.comment}"` : ''}` : ''}`);
-      console.log(`${r.front}\n[${r.answer}]\n--- back\n${r.back}\n--- more\n${r.more}\n--- evidence\n${spot ? printSpot(withSimilar(spot)) : 'none left'}\n`);
+      console.log(`${r.front}\n[${r.answer}]\n--- back\n${r.back}\n${r.folds.map((f) => `--- ${f.title}\n${f.text}\n`).join('')}--- evidence\n${spot ? printSpot(withSimilar(spot)) : 'none left'}\n`);
     }
   } else if (command === 'check' || command === 'ready' || command === 'keep') {
     const said = new Set((loadImported()?.mistakes ?? []).flatMap((m) => skeleton(m.said).split(' ')));
-    const bad = loadCards().filter((c) => !verdicts[c.id] || verdicts[c.id].verdict !== 'drop').flatMap((c) => [...problems(c), ...(verdicts[c.id] || c.mistakes?.length ? [] : ['says nowhere what goes wrong; fill in "mistakes"']), ...typedWords(c, said).map((w) => `${w} is typed; name the word as {surah:ayah:word} instead`)].map((p) => `${c.id}: ${p}`));
+    const bad = loadCards().filter((c) => !verdicts[c.id] || verdicts[c.id].verdict !== 'drop').flatMap((c) => [...problems(c), ...(verdicts[c.id] || c.mistakes?.length ? [] : ['says nowhere what goes wrong; fill in "mistakes"']), ...(verdicts[c.id] || c.about || command === 'keep' ? [] : ['does not say what the ayah is about; fill in "about"']), ...typedWords(c, said).map((w) => `${w} is typed; name the word as {surah:ayah:word} instead`)].map((p) => `${c.id}: ${p}`));
     if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
     if (command === 'ready') updateState((s) => { s.areCardsReady = true; });
     const undecided = command === 'keep' ? loadCards().filter((c) => !verdicts[c.id]) : [];

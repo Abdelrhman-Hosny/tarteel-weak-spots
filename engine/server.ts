@@ -7,7 +7,7 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { analyze, WINDOW_DAYS, withSimilar } from './analyze.ts';
 import { buildApkg } from './apkg.ts';
-import { cardHash, changeLang, html, pick, render } from './cards.ts';
+import { cardHash, changeLang, foldsHtml, html, pick, render } from './cards.ts';
 import { ImportError, importZip } from './import.ts';
 import { macApp } from './get-mac.ts';
 import { INDEX, WORDS, surahName, textOf } from './quran.ts';
@@ -60,7 +60,7 @@ function appState() {
       const r = render(c), v = state.verdicts[c.id], hash = cardHash(c);
       // A card rewritten after its verdict is undecided again, unless it was already kept.
       const isCurrent = v && (v.hash === hash || v.verdict === 'keep');
-      return { id: c.id, batch: c.batch, hash, reply: c.reply, front: html(r.front), answer: html(r.answer), back: html(r.back), more: r.more ? html(r.more) : '', verdict: isCurrent ? v : null, earlier: v && !isCurrent ? v : null };
+      return { id: c.id, batch: c.batch, hash, reply: c.reply, front: html(r.front), answer: html(r.answer), back: html(r.back), folds: foldsHtml(r), verdict: isCurrent ? v : null, earlier: v && !isCurrent ? v : null };
     }),
   };
 }

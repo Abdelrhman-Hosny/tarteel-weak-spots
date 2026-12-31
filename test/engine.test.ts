@@ -103,17 +103,21 @@ test('sessions Tarteel did not check do not count as reciting', () => {
 test('what goes wrong is only in the closed part of a card', () => {
   const card = { id: 't1', batch: 1, createdAt: '2026-01-01T00:00:00.000Z', spot: '6:131:10', lang: 'en' as const, cue: null, recite: ['6:131:1', '6:131:11'] as [string, string], weak: ['6:131:10'], rules: ['A hint.'], similar: [],
     mistakes: [{ right: '6:131:10', said: '{11:117:8}' }, { right: '6:131:2' }] };
-  const lines = render(card).more.split('\n');
+  const lines = render(card).folds[0].text.split('\n');
   assert.match(lines[0], /^✗ You say [^*]+\. It is \*\*[^*]+\*\*$/);
   assert.match(lines[1], /^✗ You get stuck or slip at \*\*/);
   assert.equal(render(card).back, 'A hint.');
   for (const lang of ['en', 'ar'] as const) {
-    const shown = html(render({ ...card, lang }).more);
+    const shown = html(render({ ...card, lang }).folds[0].text);
     assert.match(shown, /<s [^>]*text-underline-offset:-[^>]*>[^<~]+<\/s>/);
     assert.ok(!shown.includes('~~') && !shown.includes('**'));
   }
-  assert.match(render({ ...card, lang: 'ar' }).more, /^✗ تقول: .+، والصواب: \*\*/);
-  assert.match(render({ ...card, mistakes: [{ right: '6:131:2' }, { right: '6:132:7' }] }).more, /^✗ Ayah 131: .*\n✗ Ayah 132: /);
+  assert.match(render({ ...card, lang: 'ar' }).folds[0].text, /^✗ تقول: .+، والصواب: \*\*/);
+  assert.match(render({ ...card, mistakes: [{ right: '6:131:2' }, { right: '6:132:7' }] }).folds[0].text, /^✗ Ayah 131: .*\n✗ Ayah 132: /);
+  const full = render({ ...card, about: 'No town is destroyed unwarned.', quote: { text: 'نص {6:131:10}', source: 'كتاب' }, similar: [{ from: '11:117:5', to: '11:117:8', note: 'Here:', about: 'People who do right.', weak: ['11:117:8'] }] });
+  assert.match(full.back, /^~ No town[^]*A hint\.\n«نص \*\*[^]*~ كتاب$/);
+  assert.match(full.folds[1].text, /^Here:\n﴿… [^]*\*\*﴾ \[[^]*\n~ People who do right\.$/);
+  assert.ok(!html(full.back + full.folds[1].text).includes('~'));
   const wide = { ...card, recite: ['6:131:1', '6:133:4'] as [string, string] };
   assert.match(problems({ ...wide, weak: ['6:131:2', '6:132:7', '6:133:1'] }).join(), /more than 2 ayahs/);
   assert.match(problems({ ...wide, mistakes: [{ right: '6:131:10', said: '{11:117:8}' }, { right: '6:132:7', said: '{11:117:8}' }] }).join(), /its own card/);
