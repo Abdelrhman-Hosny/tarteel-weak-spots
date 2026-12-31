@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import { analyze, printSpot, withSimilar, type WeakSpot } from './analyze.ts';
 import { INDEX, WORDS, arabicDigits, canStopAfter, indexOf, lineCount, skeleton, surahName, textOf } from './quran.ts';
+import { meaningText, withMeanings } from './tafsir.ts';
 import { loadCards, loadImported, loadState, saveCards, updateState, type CardSpec, type State } from './store.ts';
 
 type Lang = State['lang'];
@@ -123,10 +124,10 @@ export function render(card: CardSpec): Rendered {
     if (lang === 'ar') return said ? `✗ ${at}تقول: ${said}، والصواب: ${right}` : `✗ ${at}تتوقف أو تخطئ عند: ${right}`;
     return said ? `✗ ${at}You say ${said}. It is ${right}` : `✗ ${at}You get stuck or slip at ${right}`;
   });
-  const similar = card.similar.flatMap((s) => [...(s.note ? [words(s.note, '**')] : []), cite(s.from, s.to, lang, s.weak), ...(s.about ? [`~ ${words(s.about, '**')}`] : [])]);
+  const similar = card.similar.flatMap((s) => [...(s.note ? [words(s.note, '**')] : []), cite(s.from, s.to, lang, s.weak)]);
   const quote = card.quote ? [`«${words(card.quote.text, '**')}»`, `~ ${card.quote.source}`] : [];
-  const folds = [{ title: lang === 'ar' ? 'خطئي' : 'My mistake', text: mistakes.join('\n') }, { title: lang === 'ar' ? 'المواضع المتشابهة' : 'The similar places', text: similar.join('\n') }].filter((f) => f.text);
-  return { front: `${title}\n\n${cue}`, answer: textOf(start, end, new Set(card.weak)), back: [...(card.about ? [`~ ${words(card.about, '**')}`] : []), ...rules, ...quote].join('\n'), folds };
+  const folds = [{ title: lang === 'ar' ? 'خطئي' : 'My mistake', text: mistakes.join('\n') }, { title: lang === 'ar' ? 'المواضع المتشابهة' : 'The similar places', text: similar.join('\n') }, { title: lang === 'ar' ? 'المعنى' : 'The meaning', text: meaningText(card.meaning ?? [], lang) }].filter((f) => f.text);
+  return { front: `${title}\n\n${cue}`, answer: textOf(start, end, new Set(card.weak)), back: [...rules, ...quote].join('\n'), folds };
 }
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 /** In a line with English, each Arabic piece is a block with its own direction. Without it, "114 has X. 164 has Y" shows the 164 on the wrong side of X,
@@ -138,8 +139,9 @@ const mixed = (line: string) => line
   .replace(/<s .+?<\/s>|\*\*(.+?)\*\*|[\u0621-\u06ED]+(?: [\u0621-\u06ED]+)*/g, (said, bold) => { if (said.startsWith('<s ')) return said; const tag = bold ? 'b' : 'bdi'; return `<${tag} dir="auto" style="display:inline-block;white-space:normal">${bold ?? said}</${tag}>`; })
   .replace(/(<(b|bdi|s) dir="auto"[^>]*>[^<]*<\/\2>)([.,:;?!)]+)/g, '<span style="white-space:nowrap">$1$3</span>');
 const isMixed = (line: string) => /[a-z]/i.test(line) && !line.startsWith('﴿');
+// A quiet line that starts in Arabic is a source: it runs from the right even with a site's name in it.
 const QUIET = ' style="font-size:.85em;opacity:.75"';
-export const html = (s: string) => s.split('\n').map((l) => ({ line: l.replace(/^~ /, ''), isQuiet: l.startsWith('~ ') })).map(({ line, isQuiet }) => `<div dir="auto"${isQuiet ? QUIET : ''}>${(isMixed(line) ? mixed(escape(line)) : escape(line).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/~~(.+?)~~/g, `<s style="${STRIKE}">$1</s>`)) || '&nbsp;'}</div>`).join('');
+export const html = (s: string) => s.split('\n').map((l) => ({ line: l.replace(/^~ /, ''), isQuiet: l.startsWith('~ ') })).map(({ line, isQuiet }) => `<div dir="auto"${isQuiet ? QUIET : ''}>${(isMixed(line) && !(isQuiet && /^[\u0621-\u06ED]/.test(line)) ? mixed(escape(line)) : escape(line).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/~~(.+?)~~/g, `<s style="${STRIKE}">$1</s>`)) || '&nbsp;'}</div>`).join('');
 
 /** The closed parts, the same on the review page and in Anki */
 export const foldsHtml = (r: Rendered) => r.folds.map((f) => `<details dir="${/[a-z]/i.test(f.title) ? 'ltr' : 'rtl'}"><summary>${f.title}</summary>${html(f.text)}</details>`).join('');
@@ -155,9 +157,10 @@ export function problems(card: CardSpec): string[] {
     const from = place(s.from), to = place(s.to);
     if (from !== undefined && to !== undefined && (to < from || lineCount(from, to) > 2)) out.push(`similar ${s.from} to ${s.to} is backwards or longer than 2 lines`);
   }
+  if ([card, ...card.similar].some((x) => 'about' in x)) out.push('explains an ayah in "about"; remove it, the meaning comes from a tafsir');
   if ((card.mistakes?.length ?? 0) > MAX_MISTAKES) out.push(`names more than ${MAX_MISTAKES} mistakes`);
   for (const m of card.mistakes ?? []) if (!/^\d+:\d+:\d+(-\d+)?$/.test(m.right)) out.push(`mistakes: "right" must be words like 6:121:17 or 6:121:17-19, not "${m.right}"`);
-  for (const r of [...card.rules, card.about ?? '', card.quote?.text ?? '', ...card.similar.flatMap((s) => [s.note ?? '', s.about ?? '', ...(s.weak ?? []).map((w) => `{${w}}`)]), ...(card.mistakes ?? []).flatMap((m) => [`{${m.right}}`, m.said ?? ''])]) {
+  for (const r of [...card.rules, card.quote?.text ?? '', ...card.similar.flatMap((s) => [s.note ?? '', ...(s.weak ?? []).map((w) => `{${w}}`)]), ...(card.mistakes ?? []).flatMap((m) => [`{${m.right}}`, m.said ?? ''])]) {
     for (const [, from, to] of r.matchAll(PLACE)) { place(from); if (to) place(from.replace(/\d+$/, to)); }
     if (/[\u06D6-\u06ED\u0671]/.test(r.replace(PLACE, ''))) out.push('a rule has typed mushaf text; name the words as {surah:ayah:word} instead');
   }
@@ -175,7 +178,7 @@ export function problems(card: CardSpec): string[] {
 
 /** Quran words typed by hand in an English card. What the person said may be typed: Tarteel's own record of it is the only source. */
 export function typedWords(card: CardSpec, said: Set<string>): string[] {
-  return [...(card.mistakes ?? []).map((m) => m.said ?? ''), ...(card.lang === 'ar' ? [] : [...card.rules, card.about ?? '', ...card.similar.flatMap((s) => [s.note ?? '', s.about ?? '']), card.reply ?? ''])].flatMap((t) => t.replace(PLACE, '').match(/[\u0621-\u0652\u0670\u0671]{2,}/g) ?? [])
+  return [...(card.mistakes ?? []).map((m) => m.said ?? ''), ...(card.lang === 'ar' ? [] : [...card.rules, ...card.similar.map((s) => s.note ?? ''), card.reply ?? ''])].flatMap((t) => t.replace(PLACE, '').match(/[\u0621-\u0652\u0670\u0671]{2,}/g) ?? [])
     .filter((w) => skeleton(w).length > 1 && !said.has(skeleton(w)));
 }
 
@@ -209,7 +212,7 @@ export function changeLang(lang: Lang) {
     if (!spot) return c;
     const redraft = (l: Lang) => draftCard(withSimilar(spot), c.id, c.batch, l), was = redraft(c.lang);
     if (JSON.stringify([was.rules, was.similar]) !== JSON.stringify([c.rules, c.similar])) return c;
-    return { ...c, lang, rules: redraft(lang).rules, similar: redraft(lang).similar };
+    return { ...c, lang, meaning: undefined, rules: redraft(lang).rules, similar: redraft(lang).similar };
   }));
 }
 
@@ -229,8 +232,14 @@ if (import.meta.main) {
     }
   } else if (command === 'check' || command === 'ready' || command === 'keep') {
     const said = new Set((loadImported()?.mistakes ?? []).flatMap((m) => skeleton(m.said).split(' ')));
-    const bad = loadCards().filter((c) => !verdicts[c.id] || verdicts[c.id].verdict !== 'drop').flatMap((c) => [...problems(c), ...(verdicts[c.id] || c.mistakes?.length ? [] : ['says nowhere what goes wrong; fill in "mistakes"']), ...(verdicts[c.id] || c.about || command === 'keep' ? [] : ['does not say what the ayah is about; fill in "about"']), ...typedWords(c, said).map((w) => `${w} is typed; name the word as {surah:ayah:word} instead`)].map((p) => `${c.id}: ${p}`));
+    const bad = loadCards().filter((c) => !verdicts[c.id] || verdicts[c.id].verdict !== 'drop').flatMap((c) => [...problems(c), ...(verdicts[c.id] || c.mistakes?.length ? [] : ['says nowhere what goes wrong; fill in "mistakes"']), ...typedWords(c, said).map((w) => `${w} is typed; name the word as {surah:ayah:word} instead`)].map((p) => `${c.id}: ${p}`));
     if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
+    if (command !== 'check') {
+      const isOpen = (c: CardSpec) => !['keep', 'drop'].includes(verdicts[c.id]?.verdict), all = loadCards();
+      const { cards, failed } = await withMeanings(all.filter(isOpen));
+      saveCards(all.map((c) => cards.find((x) => x.id === c.id) ?? c));
+      if (failed) console.log(`The meanings could not be fetched (${failed}). Cards without one are fine; run this again later to add them.`);
+    }
     if (command === 'ready') updateState((s) => { s.areCardsReady = true; });
     const undecided = command === 'keep' ? loadCards().filter((c) => !verdicts[c.id]) : [];
     if (command === 'keep') updateState((s) => {

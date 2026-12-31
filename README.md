@@ -70,6 +70,7 @@ Without an agent, run `npm install` and `npm start`. You get the Anki cards with
 
 - Everything is saved in the `data` folder on your computer. Nobody else can see it, and there is no server behind this app.
 - For rules on telling similar ayahs apart, the agent downloads two free collections: [Raed Alshehri's mutashabihat cards](https://raed-alshehri.github.io/mutashabihat/) and [ahmadjz/quran-mutashabihat](https://github.com/ahmadjz/quran-mutashabihat), which cites four classical books. They are searched on your computer; at most a surah number is sent.
+- The meaning on a card is copied word for word from التفسير الميسر (or an English translation) on [QuranEnc.com](https://quranenc.com). Only the numbers of the ayahs on your cards are sent there.
 - The app keeps only your sessions and mistakes from the export, and deletes the rest.
 - On a Mac, the Tarteel app's data is only read, never changed.
 - You type your password in Tarteel's own app or page, and it is never read here. The website sign-in is remembered in `data/browser`, so do not share the `data` folder.
@@ -79,13 +80,14 @@ Without an agent, run `npm install` and `npm start`. You get the Anki cards with
 ## Good to know
 
 - Slips you corrected yourself while reciting count too: they still show a weak spot. The export from Tarteel's website also contains mistakes you deleted afterwards, without marking them; the Mac app's data leaves those out. To keep out chance slips, something must go wrong in at least 3 sessions within 90 days to count.
-- The ayah text and the counts come from the app. The hints and the short lines about each ayah are written by the AI, so check them if something reads wrong.
+- The ayah text and the counts come from the app. The hints and the short lines about each ayah on the pages are written by the AI, so check them if something reads wrong.
 - Add the cards either directly or with the downloaded file, not both, or you get them twice. Doing the same again updates your cards and keeps your progress.
 
 ## Credits
 
 - Quran text and page layout: [quran.com](https://quran.com)
 - Rules for similar ayahs: [Raed Alshehri](https://raed-alshehri.github.io/mutashabihat/) and [ahmadjz](https://github.com/ahmadjz/quran-mutashabihat), read from their sites and not copied into this repository
+- Meanings on the cards: التفسير الميسر and the English translation of Noor International Center, unchanged, from [QuranEnc.com](https://quranenc.com)
 - Adding cards to Anki: [Anki MCP server](https://github.com/ankimcp/anki-mcp-server) and [AnkiConnect](https://git.sr.ht/~foosoft/anki-connect)
 - Font: [Amiri Quran](https://github.com/aliftype/amiri), [SIL Open Font License](web/OFL.txt)
 

@@ -13,8 +13,10 @@ export interface Mistake { session: string; kind: MistakeKind; at: number; refs:
 export interface Session { id: string; at: number; ayahs: number[] }
 export interface Imported { importedAt: string; source: 'export' | 'mac'; sessions: Session[]; mistakes: Mistake[] }
 
-/** `note` is a line above it (often a heading for this place and the next ones), `about` says what that ayah is about, `weak` are the words to color. */
-export interface SimilarAyah { from: string; to: string; note?: string; about?: string; weak?: string[] }
+/** `note` is a line above it (often a heading for this place and the next ones), `weak` are the words to color. */
+export interface SimilarAyah { from: string; to: string; note?: string; weak?: string[] }
+/** Word for word from a published tafsir or translation; engine/tafsir.ts fills it in. */
+export interface Meaning { ayah: string; text: string; footnotes?: string; source: string }
 export interface CardSpec {
   id: string;
   batch: number;
@@ -29,8 +31,8 @@ export interface CardSpec {
   /** What goes wrong, in the closed "My mistake" part of the back. `right`: the right words, 6:121:17 or 6:121:17-19. `said`: what they say instead, copied from the
    * evidence or named as {surah:ayah:word}; left out when they get stuck there or skip it. */
   mistakes?: { right: string; said?: string }[];
-  /** What the ayah is about, in one line */
-  about?: string;
+  /** What the weak ayahs mean, in a closed part. Fetched, never written by hand. */
+  meaning?: Meaning[];
   /** Lines on the back. {6:121:17} or {6:121:17-19} becomes the bold mushaf words. */
   rules: string[];
   similar: SimilarAyah[];

@@ -114,9 +114,12 @@ test('what goes wrong is only in the closed part of a card', () => {
   }
   assert.match(render({ ...card, lang: 'ar' }).folds[0].text, /^✗ تقول: .+، والصواب: \*\*/);
   assert.match(render({ ...card, mistakes: [{ right: '6:131:2' }, { right: '6:132:7' }] }).folds[0].text, /^✗ Ayah 131: .*\n✗ Ayah 132: /);
-  const full = render({ ...card, about: 'No town is destroyed unwarned.', quote: { text: 'نص {6:131:10}', source: 'كتاب' }, similar: [{ from: '11:117:5', to: '11:117:8', note: 'Here:', about: 'People who do right.', weak: ['11:117:8'] }] });
-  assert.match(full.back, /^~ No town[^]*A hint\.\n«نص \*\*[^]*~ كتاب$/);
-  assert.match(full.folds[1].text, /^Here:\n﴿… [^]*\*\*﴾ \[[^]*\n~ People who do right\.$/);
+  const full = render({ ...card, meaning: [{ ayah: '6:131', text: 'Made-up *meaning*.', source: 'A book, V1.0.0' }], quote: { text: 'نص {6:131:10}', source: 'كتاب' }, similar: [{ from: '11:117:5', to: '11:117:8', note: 'Here:', weak: ['11:117:8'] }] });
+  assert.match(full.back, /^A hint\.\n«نص \*\*[^]*~ كتاب$/);
+  assert.match(full.folds[1].text, /^Here:\n﴿… [^]*\*\*﴾ \[[^]*\]$/);
+  assert.equal(full.folds[2].text, 'Made-up *meaning*.\n~ A book, V1.0.0');
+  assert.ok(!html('~ كتاب، Site.com').includes('<bdi'), 'a source in Arabic runs from the right');
+  assert.match(problems({ ...card, about: 'My own words.' } as typeof card).join(), /comes from a tafsir/);
   assert.ok(!html(full.back + full.folds[1].text).includes('~'));
   const wide = { ...card, recite: ['6:131:1', '6:133:4'] as [string, string] };
   assert.match(problems({ ...wide, weak: ['6:131:2', '6:132:7', '6:133:1'] }).join(), /more than 2 ayahs/);

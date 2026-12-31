@@ -14,6 +14,8 @@ after(() => { server.kill(); });
 const send = (method: string, path: string, body?: unknown, headers = {}) => fetch(URL_ + path, { method, headers, body: body instanceof Buffer ? new Uint8Array(body) : body === undefined ? undefined : JSON.stringify(body) });
 const state = async () => (await send('GET', '/api/state')).json();
 
+// Tests never reach the internet: the cards simply get no meaning.
+const OFFLINE = 'data:text/javascript,globalThis.fetch=async()=>{throw new Error("offline")}';
 test('from the file to the Anki deck, and then forgotten', async () => {
   assert.equal((await state()).data, null);
   assert.equal((await send('POST', '/api/import', Buffer.from('nope'))).status, 400);
@@ -30,7 +32,7 @@ test('from the file to the Anki deck, and then forgotten', async () => {
   const { cards: [card] } = await state();
   assert.equal((await send('GET', '/weak-spots.apkg')).status, 404);
   // Without a review: undecided cards are kept, and a dropped one stays dropped.
-  const keepAll = () => assert.equal(spawnSync(process.execPath, [fileURLToPath(new URL('../engine/cards.ts', import.meta.url)), 'keep'], { env: process.env }).status, 0);
+  const keepAll = () => assert.equal(spawnSync(process.execPath, ['--import', OFFLINE, fileURLToPath(new URL('../engine/cards.ts', import.meta.url)), 'keep'], { env: process.env }).status, 0);
   assert.equal((await send('PUT', `/api/verdicts/${card.id}`, { verdict: 'drop', hash: card.hash })).status, 200);
   keepAll();
   assert.equal((await state()).cards[0].verdict.verdict, 'drop');
