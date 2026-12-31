@@ -102,6 +102,11 @@ test('the back of a card says first what goes wrong', () => {
   assert.match(lines[0], /^✗ You say [^*]+\. It is \*\*[^*]+\*\*$/);
   assert.match(lines[1], /^✗ You get stuck or slip at \*\*/);
   assert.equal(lines[2], 'A hint.');
+  for (const lang of ['en', 'ar'] as const) {
+    const shown = html(render({ ...card, lang }).back);
+    assert.match(shown, /<s [^>]*text-underline-offset:-[^>]*>[^<~]+<\/s>/);
+    assert.ok(!shown.includes('~~') && !shown.includes('**'));
+  }
   assert.match(render({ ...card, lang: 'ar' }).back, /^✗ تقول: .+، والصواب: \*\*/);
   assert.match(render({ ...card, mistakes: [{ right: '6:131:2' }, { right: '6:132:7' }] }).back, /^✗ Ayah 131: .*\n✗ Ayah 132: /);
   assert.ok(problems({ ...card, mistakes: [{ right: '6:131' }] }).length, 'the right words must be named');

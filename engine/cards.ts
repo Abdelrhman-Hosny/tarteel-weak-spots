@@ -87,7 +87,7 @@ const cite = (from: string, to: string, lang: Lang) => {
 };
 
 export interface Rendered { front: string; answer: string; back: string; more: string }
-/** Plain text with **bold**; html() turns it into what the page and Anki show. */
+/** Plain text with **bold** and ~~struck through~~; html() turns it into what the page and Anki show. */
 export function render(card: CardSpec): Rendered {
   const { lang } = card;
   const start = indexOf(card.recite[0]), end = indexOf(card.recite[1]), last = WORDS[end];
@@ -102,11 +102,11 @@ export function render(card: CardSpec): Rendered {
     return `${mark}${textOf(a, b).replace(/ ?[\u06D6-\u06DC]+$/, '')}${mark}`;
   });
   const rules = card.rules.map((r) => words(r, '**'));
-  // Only the right words are colored, so the eye does not learn the wrong ones.
+  // Only the right words are colored, and the wrong ones are struck through, so the eye does not learn them.
   const ayahOf = (ref: string) => ref.split(':')[1], isOneAyah = new Set((card.mistakes ?? []).map((m) => ayahOf(m.right))).size < 2;
   const mistakes = (card.mistakes ?? []).map((m) => {
     const at = isOneAyah ? '' : lang === 'ar' ? `${arabicDigits(ayahOf(m.right))}: ` : `Ayah ${ayahOf(m.right)}: `;
-    const right = words(`{${m.right}}`, '**'), said = m.said && words(m.said, '');
+    const right = words(`{${m.right}}`, '**'), said = m.said && `~~${words(m.said, '')}~~`;
     if (lang === 'ar') return said ? `✗ ${at}تقول: ${said}، والصواب: ${right}` : `✗ ${at}تتوقف أو تخطئ عند: ${right}`;
     return said ? `✗ ${at}You say ${said}. It is ${right}` : `✗ ${at}You get stuck or slip at ${right}`;
   });
@@ -116,11 +116,14 @@ export function render(card: CardSpec): Rendered {
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 /** In a line with English, each Arabic piece is a block with its own direction. Without it, "114 has X. 164 has Y" shows the 164 on the wrong side of X,
  * and a long phrase breaks in two. The styles are inline because decks people already have keep their old card styling. */
+// A line-through runs above the letters in the tall Quran font, so this is an underline raised into them.
+const STRIKE = 'text-decoration:underline #d64f45 2px;text-underline-offset:-.22em;text-decoration-skip-ink:none';
 const mixed = (line: string) => line
-  .replace(/\*\*(.+?)\*\*|[\u0621-\u06ED]+(?: [\u0621-\u06ED]+)*/g, (said, bold) => { const tag = bold ? 'b' : 'bdi'; return `<${tag} dir="auto" style="display:inline-block;white-space:normal">${bold ?? said}</${tag}>`; })
-  .replace(/(<(b|bdi) dir="auto"[^>]*>[^<]*<\/\2>)([.,:;?!)]+)/g, '<span style="white-space:nowrap">$1$3</span>');
+  .replace(/~~(.+?)~~/g, `<s dir="auto" style="display:inline-block;white-space:normal;${STRIKE}">$1</s>`)
+  .replace(/<s .+?<\/s>|\*\*(.+?)\*\*|[\u0621-\u06ED]+(?: [\u0621-\u06ED]+)*/g, (said, bold) => { if (said.startsWith('<s ')) return said; const tag = bold ? 'b' : 'bdi'; return `<${tag} dir="auto" style="display:inline-block;white-space:normal">${bold ?? said}</${tag}>`; })
+  .replace(/(<(b|bdi|s) dir="auto"[^>]*>[^<]*<\/\2>)([.,:;?!)]+)/g, '<span style="white-space:nowrap">$1$3</span>');
 const isMixed = (line: string) => /[a-z]/i.test(line) && !line.startsWith('﴿');
-export const html = (s: string) => s.split('\n').map((line) => `<div dir="auto">${(isMixed(line) ? mixed(escape(line)) : escape(line).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')) || '&nbsp;'}</div>`).join('');
+export const html = (s: string) => s.split('\n').map((line) => `<div dir="auto">${(isMixed(line) ? mixed(escape(line)) : escape(line).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/~~(.+?)~~/g, `<s style="${STRIKE}">$1</s>`)) || '&nbsp;'}</div>`).join('');
 
 /** Changes when the text the person approved changes. */
 export const cardHash = (card: CardSpec) => createHash('sha1').update(JSON.stringify(render(card))).digest('hex').slice(0, 12);
