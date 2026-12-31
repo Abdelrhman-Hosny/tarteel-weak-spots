@@ -114,5 +114,8 @@ test('what goes wrong is only in the closed part of a card', () => {
   }
   assert.match(render({ ...card, lang: 'ar' }).more, /^✗ تقول: .+، والصواب: \*\*/);
   assert.match(render({ ...card, mistakes: [{ right: '6:131:2' }, { right: '6:132:7' }] }).more, /^✗ Ayah 131: .*\n✗ Ayah 132: /);
+  const wide = { ...card, recite: ['6:131:1', '6:133:4'] as [string, string] };
+  assert.match(problems({ ...wide, weak: ['6:131:2', '6:132:7', '6:133:1'] }).join(), /more than 2 ayahs/);
+  assert.match(problems({ ...wide, mistakes: [{ right: '6:131:10', said: '{11:117:8}' }, { right: '6:132:7', said: '{11:117:8}' }] }).join(), /its own card/);
   assert.ok(problems({ ...card, mistakes: [{ right: '6:131' }] }).length, 'the right words must be named');
 });

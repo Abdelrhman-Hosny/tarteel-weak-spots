@@ -11,10 +11,11 @@ import { INDEX, WORDS, arabicDigits, canStopAfter, indexOf, lineCount, skeleton,
 import { loadCards, loadImported, loadState, saveCards, updateState, type CardSpec, type State } from './store.ts';
 
 type Lang = State['lang'];
+const ayahOf = (ref: string) => ref.split(':')[1];
 export const MAX_RECITED_LINES = 5;
 /** Leaves room to go on into the next ayah. */
 const MAX_WHOLE_LINES = 4.4;
-const MAX_BOLD = 4, MAX_RULES = 3, MAX_MISTAKES = 3, MAX_SIMILAR = 3;
+const MAX_BOLD = 4, MAX_RULES = 3, MAX_MISTAKES = 3, MAX_AYAHS = 2, MAX_SIMILAR = 3;
 
 /** The word index to begin at: the natural pause closest to one line before `first`, never leaving the surah. */
 function startBefore(first: number, limit: number, ideal: number): number {
@@ -57,7 +58,12 @@ export function planSpan(first: number, last: number): { cue: [number, number] |
 }
 
 export function draftCard(spot: WeakSpot, id: string, batch: number, lang: Lang): CardSpec {
-  const top = spot.words.toSorted((a, b) => b.score - a.score), weak = top.filter((w) => w.score >= top[0].score * 0.35).slice(0, MAX_BOLD);
+  const top = spot.words.toSorted((a, b) => b.score - a.score), strong = top.filter((w) => w.score >= top[0].score * 0.35);
+  // Two ayahs on a card at most, and only one when each is mixed up with another place: that is too much to keep apart at once.
+  const ayahs = [...new Set(strong.map((w) => ayahOf(w.ref)))].slice(0, MAX_AYAHS);
+  const isMixedUp = (ayah: string) => strong.some((w) => ayahOf(w.ref) === ayah && w.said.some((s) => s.sessions >= 2 && s.similar.length));
+  const kept = ayahs.length > 1 && ayahs.every(isMixedUp) ? ayahs.slice(0, 1) : ayahs;
+  const weak = strong.filter((w) => kept.includes(ayahOf(w.ref))).slice(0, MAX_BOLD);
   const at = weak.map((w) => indexOf(w.ref)).sort((a, b) => a - b);
   const { cue, recite } = planSpan(at[0], at.at(-1)!);
   const seen = new Set<string>(), similar: CardSpec['similar'] = [];
@@ -107,7 +113,7 @@ export function render(card: CardSpec): Rendered {
   });
   const rules = card.rules.map((r) => words(r, '**'));
   // Seeing the wrong words at every repetition would teach them. They go in the closed part of the card, for the days it went wrong.
-  const ayahOf = (ref: string) => ref.split(':')[1], isOneAyah = new Set((card.mistakes ?? []).map((m) => ayahOf(m.right))).size < 2;
+  const isOneAyah = new Set((card.mistakes ?? []).map((m) => ayahOf(m.right))).size < 2;
   const mistakes = (card.mistakes ?? []).map((m) => {
     const at = isOneAyah ? '' : lang === 'ar' ? `${arabicDigits(ayahOf(m.right))}: ` : `Ayah ${ayahOf(m.right)}: `;
     const right = words(`{${m.right}}`, '**'), said = m.said && `~~${words(m.said, '')}~~`;
@@ -151,6 +157,8 @@ export function problems(card: CardSpec): string[] {
   else if (lineCount(a, b) > MAX_RECITED_LINES + 0.5) out.push(`recites ${lineCount(a, b).toFixed(1)} lines; the most is ${MAX_RECITED_LINES}`);
   if (card.cue && (d !== a - 1 || c === undefined || c! > d!)) out.push('the cue must end right before the first recited word');
   if (!card.weak.length) out.push('no weak word');
+  if (new Set(card.weak.map(ayahOf)).size > MAX_AYAHS) out.push(`has weak words in more than ${MAX_AYAHS} ayahs; split it`);
+  if (new Set((card.mistakes ?? []).filter((m) => m.said?.startsWith('{')).map((m) => ayahOf(m.right))).size > 1) out.push('mixes up two ayahs with other places; give each ayah its own card');
   for (const w of card.weak) { const i = place(w); if (i !== undefined && (i < a || i > b)) out.push(`weak word ${w} is outside the recited part`); }
   if (!card.rules.length || card.rules.length > 4) out.push('needs 1 to 4 rule lines');
   return out;
