@@ -3,7 +3,7 @@
 import { arabicDigits } from './quran.ts';
 import type { CardSpec, Meaning, State } from './store.ts';
 
-const SITE = 'https://quranenc.com';
+const SITE = 'https://quranenc.com', AT_ONCE = 8;
 const WORKS: Record<State['lang'], { key: string; name: string }> = {
   ar: { key: 'arabic_moyassar', name: 'التفسير الميسر' },
   en: { key: 'english_saheeh', name: 'English Translation, Noor International Center' },
@@ -17,7 +17,9 @@ const get: GetText = async (url) => {
 
 export async function meanings(ayahs: string[], lang: State['lang'], from: GetText = get): Promise<Meaning[]> {
   const { key, name } = WORKS[lang];
-  const [page, ...replies] = await Promise.all([from(`${SITE}/${lang}/browse/${key}`), ...ayahs.map((a) => from(`${SITE}/api/v1/translation/aya/${key}/${a.replace(':', '/')}`))]);
+  const page = await from(`${SITE}/${lang}/browse/${key}`), replies: string[] = [];
+  // A page can need sixty ayahs, so not all at once.
+  for (let i = 0; i < ayahs.length; i += AT_ONCE) replies.push(...await Promise.all(ayahs.slice(i, i + AT_ONCE).map((a) => from(`${SITE}/api/v1/translation/aya/${key}/${a.replace(':', '/')}`))));
   const version = page.match(/>\s*V(\d+\.\d+\.\d+)\s*</)?.[1];
   if (!version) throw new Error(`QuranEnc.com shows no version for ${name}`);
   return replies.map((reply, n) => {

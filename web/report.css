@@ -33,7 +33,8 @@ article, .fixed { margin-top: 24px; padding-top: 20px; border-top: 1px solid var
 .dots i.x { background: var(--dot); border-color: var(--dot); }
 .key { display: inline-flex; vertical-align: -1px; margin: 0 2px; }
 .second { margin-inline-start: 12px; }
-.about { font-size: 15px; margin-top: 4px; }
+.mean { margin-top: 6px; }
+.note { color: var(--muted); font-size: 14px; white-space: pre-line; margin-top: 4px; }
 .say { color: var(--muted); font-size: 15px; }
 .ar { font: 22px/2 var(--ar); text-align: right; }
 .ar b { font-weight: 400; color: var(--mark); }

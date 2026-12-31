@@ -1,9 +1,9 @@
 // The page that says what keeps going wrong and how to fix it. The numbers and all ayah text come from the code; the AI agent writes the
-// titles, hints and context in data/what-to-fix.json, and names words as "surah:ayah:word" or "surah:ayah:first-last".
+// titles and hints in data/what-to-fix.json, and names words as "surah:ayah:word" or "surah:ayah:first-last".
 // Run: node engine/report.ts find [count]        the mix-ups of the last 90 days, most pressing first, then the nearly fixed ones
 //      node engine/report.ts look "<words>" ...  every place in the Quran with these words (check each "only here" with this)
 //      node engine/report.ts read 10:93-96       ayahs with their word numbers
-//      node engine/report.ts build               checks the notes and writes data/what-to-fix.html
+//      node engine/report.ts build               checks the notes, adds what each ayah means from a published work, and writes data/what-to-fix.html
 // One section, with its own notes and page in data/ ("find" prints their names):
 //      node engine/report.ts find 25 --section 2:142-252   (or 7, 78-114, 2:142-3:92, juz 30, pages 50-60)
 //      node engine/report.ts build --section 2:142-252
@@ -12,18 +12,19 @@ import { change, compare, findMixups, findPassages, findSolved, findStuck, histo
 import { AYAHS, INDEX, WORDS, arabicDigits, surahName, textOf } from './quran.ts';
 import { sectionOf, takeSection } from './section.ts';
 import { findPhrase } from './similar.ts';
-import { dataPath, loadImported, updateState, type Imported } from './store.ts';
+import { dataPath, loadImported, updateState, type Imported, type Meaning } from './store.ts';
+import { meanings } from './tafsir.ts';
 
 /** An ayah that goes wrong. `said`: the wrong words as `find` prints them. `from`: the same words in the Quran, where they do belong. */
-export interface Place { ayah: string; about: string; weak: string[]; said: string[]; from?: string; /** instead of "You say …" */ note?: string; /** the part to show of a long ayah */ words?: string }
-export interface Similar { heading?: string; /** the words these places share: the page counts them. Up to 5 places are all shown; of more, a few are shown and the rest listed */ phrase: string; places: { words: string; weak: string[]; about: string }[] }
+export interface Place { ayah: string; weak: string[]; said: string[]; from?: string; /** instead of "You say …" */ note?: string; /** the part to show of a long ayah */ words?: string }
+export interface Similar { heading?: string; /** the words these places share: the page counts them. Up to 5 places are all shown; of more, a few are shown and the rest listed */ phrase: string; places: { words: string; weak: string[] }[] }
 /** A short quote from a book or a teacher, in Arabic, with its Quran words as references. */
 export interface Quote { text: string; source: string; url?: string }
 export interface MixupNote { /** on a section page: do similar ayahs cause it? */ isMutashabih?: boolean; title: string; places: Place[]; hints: string[]; quote?: Quote; more?: string[]; similar: Similar[]; recite: string[] }
 /** On the main page: nearly fixed in these three months. On a section page: used to go wrong at any time, and is right now; `wrong` may be left out if they only peeked or skipped. */
-export interface FixedNote { ayah: string; about: string; right: string; wrong?: string; said: string[]; quote?: Quote }
+export interface FixedNote { ayah: string; /** such as which part of the ayah this is, when another part still goes wrong */ note?: string; right: string; wrong?: string; said: string[]; quote?: Quote }
 /** Ayahs in a row that go wrong: `ayahs` as `find` prints it, such as "6:138-146". */
-export interface PassageNote { ayahs: string; about: string; hints: string[] }
+export interface PassageNote { ayahs: string; hints: string[] }
 export interface Notes { lang: 'ar' | 'en'; passages?: PassageNote[]; /** a page for one section, such as "7", "2:142-252" or "juz 30" */ section?: string; mixups: MixupNote[]; fixed: FixedNote[] }
 
 const FIRST = 5, MAX_MIXUPS = 12, MAX_HINTS = 3, LONG_AYAH = 32, MAX_RECITE = 12, MAX_EXAMPLES = 5, MAX_PHRASE_EXAMPLES = 3, MAX_REFS = 20, MAX_QUOTE = 220, ENOUGH = 8, MAX_SOLVED = 5, MAX_PAST_DOTS = 20, MAX_PASSAGES = 2, MAX_WORST = 3;
@@ -70,6 +71,8 @@ export function problems(notes: Notes, data: Data, all: Data = data): string[] {
     if (own.length > MAX_QUOTE) out.push(`${where} quote: is long; keep the sentence that settles it, ${MAX_QUOTE} letters at most`);
     if (q.url && !/^https:\/\//.test(q.url)) out.push(`${where} quote: "url" must start with https://`);
   };
+  const explained = [...(notes.passages ?? []).map((p) => [p, p.ayahs]), ...(notes.mixups ?? []).flatMap((m) => [...m.places.map((p) => [p, p.ayah]), ...m.similar.flatMap((s) => s.places.map((p) => [p, p.words]))]), ...(notes.fixed ?? []).map((f) => [f, f.ayah])].filter(([x]) => 'about' in (x as object)).map(([, where]) => where);
+  if (explained.length) out.push(`"about" explains an ayah in your own words; remove it, the page shows a published meaning: ${[...new Set(explained)].join(', ')}`);
   const inScope = notes.section ? attempt('section', () => sectionOf(notes.section!).has) : undefined;
   if (!['ar', 'en'].includes(notes.lang)) out.push('lang: must be "ar" or "en"');
   if (!notes.mixups?.length || notes.mixups.length > MAX_MIXUPS) out.push(`mixups: write 1 to ${MAX_MIXUPS}`);
@@ -78,7 +81,6 @@ export function problems(notes: Notes, data: Data, all: Data = data): string[] {
     const known = passagesOf(data, !!notes.section).map((p) => p.range);
     for (const p of notes.passages) {
       if (!known.includes(p.ayahs)) out.push(`passage ${p.ayahs}: is not one that "find" lists under WEAK PASSAGES; copy its ayahs from there`);
-      text(`passage ${p.ayahs} about`, p.about);
       if (!p.hints?.length || p.hints.length > MAX_HINTS) out.push(`passage ${p.ayahs}: write 1 to ${MAX_HINTS} hints`);
       p.hints?.forEach((h, i) => text(`passage ${p.ayahs} hint ${i + 1}`, h));
     }
@@ -97,7 +99,6 @@ export function problems(notes: Notes, data: Data, all: Data = data): string[] {
     if (recited.length > MAX_RECITE) out.push(`${at} recite: ${recited.length} ayahs is too much; ${MAX_RECITE} at most`);
     for (const p of m.places) {
       const here = `${at}, ${p.ayah}`;
-      text(`${here} about`, p.about);
       if (inScope && !inScope(p.ayah)) out.push(`${here}: is outside ${notes.section}`);
       if (!p.from && p.said.length) out.push(`${here}: "said" needs "from", where those words really are`);
       if (p.note) text(`${here} note`, p.note);
@@ -120,7 +121,6 @@ export function problems(notes: Notes, data: Data, all: Data = data): string[] {
       if (found && !isMany && missing.length) out.push(`${at}: ${s.phrase} comes in only ${all.size} ayahs, so show them all; add ${missing.join(', ')}`);
       if (s.places.length > max) out.push(`${at}: ${s.places.length} similar places in one group; ${max} at most${isMany ? ', the page lists the rest' : ''}`);
       for (const p of s.places) {
-        text(`${at}, ${p.words} about`, p.about);
         const words = attempt(at, () => refsOf(p.words)), weak = attempt(at, () => p.weak.flatMap(refsOf));
         if (words && weak && (!weak.length || !weak.every((r) => words.includes(r)))) out.push(`${at}, ${p.words}: "weak" must be some of these words`);
         const ends = attempt(at, () => range(p.words));
@@ -131,7 +131,7 @@ export function problems(notes: Notes, data: Data, all: Data = data): string[] {
   if (notes.section && (notes.fixed?.length ?? 0) > MAX_SOLVED) out.push(`fixed: ${MAX_SOLVED} at most`);
   for (const f of notes.fixed ?? []) {
     const here = `fixed ${f.ayah}`;
-    text(`${here} about`, f.about);
+    if (f.note) text(`${here} note`, f.note);
     quote(here, f.quote);
     if (f.wrong) attempt(here, () => range(f.wrong!)); else if (!notes.section || f.said.length) out.push(`${here}: needs "wrong", where the words they said really are`);
     const right = attempt(here, () => refsOf(f.right));
@@ -165,7 +165,8 @@ const LABELS = {
     was: (a: number, b: number, day: string, n: number) => `Up to ${day}, something went wrong at these words ${a} of ${b} times. Since then you got them right all ${n} times.`, used: (x: string) => `You sometimes said ${x}`, instead: (x: string) => `The right words: ${x}`, usedStuck: (x: string) => `You sometimes skipped or peeked at ${x}`,
     advice: 'Read the hint, start an ayah earlier, and recite it on three different days within ten.', wrong: 'you made this mistake', right: 'you didn\'t. The newest is on the right.',
     say: (x: string) => `You say ${x}`, hint: 'Hint', similar: 'The similar places', more: 'More', recite: 'Recite: ', join: ', then ', not: (a: string, b: string) => `It is ${a}, not ${b}`,
-    caught: 'The counts include slips you corrected yourself while reciting. The hints and the lines about each ayah were written by AI, so check them if something reads wrong.',
+    caught: 'The counts include slips you corrected yourself while reciting. The hints were written by AI, so check them if something reads wrong.',
+    meaning: 'The meaning', source: 'The meanings are copied unchanged from: ',
   },
   ar: {
     months: ['الشهر الأول', 'الشهر الثاني', 'الشهر الأخير'], of: (a: number, b: number) => (b ? `${arabicDigits(a)} خطأ من ${arabicDigits(b)}` : 'لم تُقرأ'),
@@ -184,7 +185,8 @@ const LABELS = {
     was: (a: number, b: number, day: string, n: number) => `حتى ${day}: ${arabicDigits(a)} خطأ من ${arabicDigits(b)}. ومنذ ذلك الحين صحيحة في كل المرات: ${arabicDigits(n)}.`, used: (x: string) => `كنت تقول أحيانًا ${x}`, instead: (x: string) => `الصواب ${x}`, usedStuck: (x: string) => `كنت تتوقف أحيانًا عند ${x} أو تتركها`,
     advice: 'اقرأ التلميح، وابدأ من الآية التي قبلها، وأعدها في ثلاثة أيام مختلفة خلال عشرة أيام.', wrong: 'أخطأت هنا', right: 'لم تخطئ. الأحدث على اليسار.',
     say: (x: string) => `تقول ${x}`, hint: 'تلميح', similar: 'المواضع المتشابهة', more: 'المزيد', recite: 'اقرأ: ', join: '، ثم ', not: (a: string, b: string) => `الصواب ${a} وليس ${b}`,
-    caught: 'يشمل العدد أخطاء صححتها بنفسك أثناء القراءة. التلميحات والأسطر التي عن كل آية كتبها الذكاء الاصطناعي، فراجعها إن بدا فيها شيء غير صحيح.',
+    caught: 'يشمل العدد أخطاء صححتها بنفسك أثناء القراءة. التلميحات كتبها الذكاء الاصطناعي، فراجعها إن بدا فيها شيء غير صحيح.',
+    meaning: 'المعنى', source: 'المعاني منقولة بنصها من: ',
   },
 };
 
@@ -198,12 +200,21 @@ const inline = (text: string) => escape(text)
   .replace(/\{([^}]+)\}/g, (_, ref) => `<bdi lang="ar">${mushaf(...range(ref))}</bdi>`)
   .replace(/(<bdi lang="ar">(?:(?!<\/bdi>).)*<\/bdi>)([.,:;?!)]+)/g, '<span class="one">$1$2</span>');
 
-export function render(notes: Notes, data: Data, everything: Data = data): string {
+/** Every ayah whose text the page shows with its meaning. */
+export function explainedAyahs(notes: Notes): string[] {
+  return [...new Set([...(notes.passages ?? []).flatMap((p) => ayahRange(p.ayahs)), ...notes.mixups.flatMap((m) => [...m.places.map((p) => p.ayah), ...m.similar.flatMap((s) => s.places.map((p) => ayahOf(p.words)))]), ...(notes.fixed ?? []).flatMap((f) => [f.ayah, ayahOf(f.wrong ?? f.right)])])];
+}
+
+export function render(notes: Notes, data: Data, everything: Data = data, known: Meaning[] = []): string {
   const { lang } = notes, t = LABELS[lang], num = (n: number | string) => (lang === 'ar' ? arabicDigits(n) : String(n));
   const day = (at: number) => new Date(at).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long' });
   const fullDay = (at: number) => new Date(at).toLocaleDateString(lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
   const name = (ayah: string) => { const [s, a] = ayah.split(':'); return `${surahName(Number(s), lang)} ${num(a.replace('-', '–'))}`; };
   const arabic = (html: string) => `<p class="ar" lang="ar" dir="rtl">${html}</p>`;
+  const byAyah = new Map(known.map((m) => [m.ayah, m]));
+  /** The published words as they are, with their footnotes. */
+  const meaning = (ayah: string, label = '') => { const m = byAyah.get(ayah); return m ? `<p class="mean">${label}${escape(m.text)}</p>${m.footnotes ? `<p class="note">${escape(m.footnotes)}</p>` : ''}` : ''; };
+  const meaningFold = (ayahs: string[]) => { const all = ayahs.map((a) => meaning(a, ayahs.length > 1 ? `<b>${num(a.split(':')[1])}</b> ` : '')).join(''); return all && `<details><summary>${t.meaning}</summary>${all}</details>`; };
   const dotted = (dots: Dot[]) => `<span class="dots" aria-hidden="true">${dots.map((d) => `<i${d.isWrong ? ' class="x"' : ''} title="${day(d.at)}: ${d.isWrong ? '✗' : '✓'}"></i>`).join('')}</span>`;
   const row = (label: string, dots: Dot[]) => `<div class="row"><span>${label}</span>${dotted(dots)}<span>${t.of(wrong(dots), dots.length)}</span></div>`;
   const counts = (ayah: string, h: History) => {
@@ -212,13 +223,13 @@ export function render(notes: Notes, data: Data, everything: Data = data): strin
   };
   const place = (p: Place) => {
     const weak = new Set(p.weak.flatMap(refsOf)), [a, b] = p.words ? range(p.words) : [INDEX.get(`${p.ayah}:1`)!, lastWord(p.ayah)];
-    return `<div class="slip">${counts(p.ayah, history(data, p.ayah, p.said, [...weak]))}<p class="about">${inline(p.about)}</p>${arabic(mushaf(a, b, weak))}<p class="say">${p.note ? inline(p.note) : p.from ? t.say(inline(`{${p.from}}`)) : t.stuck(p.weak.map((w) => inline(`{${w}}`)).join(t.comma))}</p></div>`;
+    return `<div class="slip">${counts(p.ayah, history(data, p.ayah, p.said, [...weak]))}${arabic(mushaf(a, b, weak))}<p class="say">${p.note ? inline(p.note) : p.from ? t.say(inline(`{${p.from}}`)) : t.stuck(p.weak.map((w) => inline(`{${w}}`)).join(t.comma))}</p>${meaningFold([p.ayah])}</div>`;
   };
   const quoted = (q?: Quote) => (q ? `<blockquote dir="rtl"><p lang="ar">${inline(q.text)}</p><cite>${q.url ? `<a href="${escape(q.url)}" target="_blank" rel="noreferrer"><bdi>${escape(q.source)}</bdi></a>` : `<bdi>${escape(q.source)}</bdi>`}</cite></blockquote>` : '');
   const similar = (m: MixupNote) => {
     const example = (p: Similar['places'][number]) => {
       const [a, b] = range(p.words), ayah = ayahOf(p.words), weak = new Set(p.weak.flatMap(refsOf)), first = INDEX.get(`${ayah}:1`)!, last = lastWord(ayah);
-      return `<details class="ex"><summary dir="rtl"><span lang="ar">${a > first ? '… ' : ''}${mushaf(a, b, weak)}${b < last ? ' …' : ''}</span> <bdi class="ref">[${name(ayah)}]</bdi></summary><p class="about">${inline(p.about)}</p>${a > first || b < last ? arabic(mushaf(first, last, weak)) : ''}</details>`;
+      return `<details class="ex"><summary dir="rtl"><span lang="ar">${a > first ? '… ' : ''}${mushaf(a, b, weak)}${b < last ? ' …' : ''}</span> <bdi class="ref">[${name(ayah)}]</bdi></summary>${a > first || b < last ? arabic(mushaf(first, last, weak)) : ''}${meaning(ayah)}</details>`;
     };
     const group = (s: Similar) => {
       const all = phrasePlaces(s.phrase).map(([a]) => ayahOf(WORDS[a].ref)), shown = new Set(s.places.map((p) => ayahOf(p.words)));
@@ -241,7 +252,7 @@ export function render(notes: Notes, data: Data, everything: Data = data): strin
     const p = found.find((x) => x.range === note.ayahs)!, [surah] = note.ayahs.split(':'), share = (dots: Dot[]) => wrong(dots) / dots.length;
     const worst = p.ayahs.toSorted((a, b) => share(b.dots) - share(a.dots) || b.dots.length - a.dots.length).slice(0, MAX_WORST).map((x) => Number(x.ayah.split(':')[1])).sort((a, b) => a - b);
     const text = p.ayahs.map(({ ayah }) => `${mushafAyah(ayah, new Set(weakRefs(data, ayah)))}`).join(' ');
-    return `<article><h2>${name(note.ayahs)}</h2><div class="slip"><p class="w"><b>${t.row(p.ayahs.length)}</b><span>${p.ayahs.length > MAX_WORST ? `${t.worst}${worst.map(num).join(t.comma)}` : ''}</span></p><p class="sub">${t.often}</p>${bars(p.months.map((m) => (m.length ? Math.round(100 * share(m)) : null)))}<p class="about">${inline(note.about)}</p></div><div class="hint"><b>${t.hint}</b>${note.hints.map((h) => `<p>${inline(h)}</p>`).join('')}</div><details class="recite"><summary>${t.recite}${name(`${surah}:${p.ayahs[0].ayah.split(':')[1]}-${p.ayahs.at(-1)!.ayah.split(':')[1]}`)}</summary>${arabic(text)}</details></article>`;
+    return `<article><h2>${name(note.ayahs)}</h2><div class="slip"><p class="w"><b>${t.row(p.ayahs.length)}</b><span>${p.ayahs.length > MAX_WORST ? `${t.worst}${worst.map(num).join(t.comma)}` : ''}</span></p><p class="sub">${t.often}</p>${bars(p.months.map((m) => (m.length ? Math.round(100 * share(m)) : null)))}</div><div class="hint"><b>${t.hint}</b>${note.hints.map((h) => `<p>${inline(h)}</p>`).join('')}</div><details class="recite"><summary>${t.recite}${name(`${surah}:${p.ayahs[0].ayah.split(':')[1]}-${p.ayahs.at(-1)!.ayah.split(':')[1]}`)}</summary>${arabic(text)}</details>${meaningFold(p.ayahs.map((x) => x.ayah))}</article>`;
   });
   const inPassage = (m: MixupNote) => m.places.some((x) => notes.passages?.some((note) => isIn(found.find((p) => p.range === note.ayahs)!, x.ayah)));
   // On the main page, mix-ups inside those passages come first. On a section page the mutashabihat come first, each part still in the order of the notes.
@@ -249,13 +260,14 @@ export function render(notes: Notes, data: Data, everything: Data = data): strin
   const articles = mixups.map((m, i) => `<article><h2>${num(i + 1)}. ${inline(m.title)}</h2>${m.places.map(place).join('')}<div class="hint"><b>${t.hint}</b>${m.hints.map((h) => `<p>${inline(h)}</p>`).join('')}${quoted(m.quote)}</div>${similar(m)}${recite(m)}</article>`);
   const both = (f: FixedNote) => {
     const weak = new Set([f.right, f.wrong ?? f.right].flatMap(refsOf)), ayahs = [...new Set([f.ayah, ayahOf(f.wrong ?? f.right)])];
-    return `<details><summary>${t.both}${ayahs.map(name).join(t.and)}</summary>${ayahs.map((a) => `<p class="w"><b>${name(a)}</b></p>${arabic(mushaf(INDEX.get(`${a}:1`)!, lastWord(a), weak))}`).join('')}</details>`;
+    return `<details><summary>${t.both}${ayahs.map(name).join(t.and)}</summary>${ayahs.map((a) => `<p class="w"><b>${name(a)}</b></p>${arabic(mushaf(INDEX.get(`${a}:1`)!, lastWord(a), weak))}${meaning(a)}`).join('')}</details>`;
   };
+  const noted = (f: FixedNote) => (f.note ? `<p class="sub">${inline(f.note)}</p>` : '');
   const solved = (f: FixedNote) => {
     const { before, since } = past(everything, f.ayah, refsOf(f.right)), right = inline(`{${f.right}}`);
-    return `<div class="slip"><p class="w"><b>${name(f.ayah)}</b><span>${t.trend.right(since.length)}</span></p><p class="past">${dotted([...before, ...since].slice(-MAX_PAST_DOTS))}</p><p class="sub">${t.was(wrong(before), before.length, fullDay(before.at(-1)!.at), since.length)}</p><p class="about">${inline(f.about)}</p><p class="say">${f.wrong ? `${t.used(inline(`{${f.wrong}}`))}. ${t.instead(right)}` : t.usedStuck(right)}</p>${quoted(f.quote)}${both(f)}</div>`;
+    return `<div class="slip"><p class="w"><b>${name(f.ayah)}</b><span>${t.trend.right(since.length)}</span></p><p class="past">${dotted([...before, ...since].slice(-MAX_PAST_DOTS))}</p><p class="sub">${t.was(wrong(before), before.length, fullDay(before.at(-1)!.at), since.length)}</p><p class="say">${f.wrong ? `${t.used(inline(`{${f.wrong}}`))}. ${t.instead(right)}` : t.usedStuck(right)}</p>${noted(f)}${quoted(f.quote)}${both(f)}</div>`;
   };
-  const fixed = (notes.fixed ?? []).map((f) => notes.section ? solved(f) : `<div class="slip">${counts(f.ayah, history(data, f.ayah, f.said, refsOf(f.right)))}<p class="about">${inline(f.about)}</p><p class="say">${t.not(inline(`{${f.right}}`), inline(`{${f.wrong}}`))}</p>${quoted(f.quote)}${both(f)}</div>`);
+  const fixed = (notes.fixed ?? []).map((f) => notes.section ? solved(f) : `<div class="slip">${counts(f.ayah, history(data, f.ayah, f.said, refsOf(f.right)))}<p class="say">${t.not(inline(`{${f.right}}`), inline(`{${f.wrong}}`))}</p>${noted(f)}${quoted(f.quote)}${both(f)}</div>`);
 
   const { all, surahs } = compare(data), points = all ? change(all) : 0, mood = points <= -3 ? 'better' : points >= 3 ? 'worse' : 'same';
   const up = surahs.filter((r) => change(r) <= -5).slice(0, 4), flat = surahs.filter((r) => change(r) >= 0).slice(-3);
@@ -278,7 +290,7 @@ ${articles.slice(0, FIRST).join('\n')}${part(t.then, articles.slice(FIRST))}`;
 <style>@font-face{font-family:"Amiri Quran";src:url(data:font/woff2;base64,${font}) format("woff2")}
 ${css}</style></head><body><main>
 ${top}
-${fixed.length ? `<p class="part" id="fixed">${notes.section ? t.solved : t.fixed}</p>${notes.section ? `<p class="sub">${t.past}</p>` : ''}<div class="fixed">${fixed.join('')}</div>` : ''}<p class="sub end">${t.caught}</p>
+${fixed.length ? `<p class="part" id="fixed">${notes.section ? t.solved : t.fixed}</p>${notes.section ? `<p class="sub">${t.past}</p>` : ''}<div class="fixed">${fixed.join('')}</div>` : ''}<p class="sub end">${t.caught}${known.length ? ` ${t.source}${[...new Set(known.map((m) => m.source))].map(escape).join(t.comma)}.` : ''}</p>
 </main></body></html>
 `;
 }
@@ -305,7 +317,7 @@ function printPassages(passages: Passage[]): string {
   return `WEAK PASSAGES, ayahs in a row that each go wrong at least half the time: ${passages.length}${passages.length > MAX ? `, showing ${MAX}` : ''}\n${passages.slice(0, MAX).map((p) => `${p.range} (${surahName(Number(p.range.split(':')[0]), 'en')}): ${p.months.map(share).join(', then ')} in the last month. Wrong, by ayah: ${p.ayahs.map((x) => `${x.ayah.split(':')[1]} ${wrong(x.dots)} of ${x.dots.length}`).join(', ')}`).join('\n')}`;
 }
 
-function main(argv: string[]) {
+async function main(argv: string[]) {
   const { section, args: [command, ...args] } = takeSection(argv), part = section === undefined ? undefined : sectionOf(section);
   if (command === 'look') {
     const MAX = 40;
@@ -358,10 +370,11 @@ function main(argv: string[]) {
   }
   const wrongs = problems(notes!, data, everything);
   if (wrongs.length) throw new Error(`Fix these in data/${file}, then build again:\n${wrongs.map((p) => `- ${p}`).join('\n')}`);
-  writeFileSync(dataPath(`${base}.html`), render(notes!, data, everything));
+  const known = await meanings(explainedAyahs(notes!), notes!.lang).catch((e: Error) => { console.log(`The meanings could not be fetched (${e.message}), so the page has none. Build it again later to add them.`); return []; });
+  writeFileSync(dataPath(`${base}.html`), render(notes!, data, everything, known));
   if (!part) updateState((s) => { s.reportFor = imported.importedAt; });
   console.log(`Built ${dataPath(`${base}.html`)}`);
 }
 if (import.meta.main) {
-  try { main(process.argv.slice(2)); } catch (e) { console.error((e as Error).message); process.exitCode = 1; }
+  try { await main(process.argv.slice(2)); } catch (e) { console.error((e as Error).message); process.exitCode = 1; }
 }

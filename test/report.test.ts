@@ -5,7 +5,7 @@ import type { Notes } from '../engine/report.ts';
 
 const { convert } = await import('../engine/import.ts');
 const { compare, findMixups, findPassages, findSolved, findStuck, history, isSolved, past, isNearlyFixed, prepare, trend } = await import('../engine/mixups.ts');
-const { problems, render } = await import('../engine/report.ts');
+const { explainedAyahs, problems, render } = await import('../engine/report.ts');
 const { AYAHS } = await import('../engine/quran.ts');
 
 const DAY = 86_400_000, NOW = Date.parse('2026-01-31T08:00:00Z'), WRONG = 'فَاسِقُونَ';
@@ -21,8 +21,8 @@ const notes = (): Notes => ({
   lang: 'en',
   mixups: [{
     title: 'How Al-Ma\'idah 103 ends', hints: ['{5:103:19-21} comes only here.'], recite: ['5:102-104'],
-    places: [{ ayah: '5:103', about: 'About made-up rules.', weak: ['5:103:20-21'], said: [WRONG], from: '9:8:16' }],
-    similar: [{ phrase: '9:8:15-16', heading: 'One place', places: [{ words: '9:8:13-16', weak: ['9:8:16'], about: 'About broken treaties.' }] }],
+    places: [{ ayah: '5:103', weak: ['5:103:20-21'], said: [WRONG], from: '9:8:16' }],
+    similar: [{ phrase: '9:8:15-16', heading: 'One place', places: [{ words: '9:8:13-16', weak: ['9:8:16'] }] }],
   }],
   fixed: [],
 });
@@ -62,20 +62,21 @@ test('notes that would mislead are refused', () => {
   assert.match(bad((n) => { n.mixups[0].hints = ['It ends with يعقلون']; }), /typed Quran words/);
   assert.match(bad((n) => { n.mixups[0].hints = ['{5:103:99}']; }), /no such words/);
   assert.match(bad((n) => { n.mixups[0].places[0].said = ['قليلا']; }), /not heard/);
-  assert.match(bad((n) => { n.mixups[0].places[0].about = ''; }), /empty/);
+  assert.match(bad((n) => { n.mixups[0].title = ''; }), /empty/);
+  assert.match(bad((n) => { Object.assign(n.mixups[0].places[0], { about: 'x' }); }), /your own words.*5:103/);
   assert.match(bad((n) => { n.mixups[0].recite = ['5:104-105']; }), /not in "recite"/);
-  assert.match(bad((n) => { n.fixed = [{ ayah: '5:103', about: 'x', right: '5:103:20', wrong: '9:8:16', said: [WRONG] }]; }), /not nearly fixed/);
+  assert.match(bad((n) => { n.fixed = [{ ayah: '5:103', right: '5:103:20', wrong: '9:8:16', said: [WRONG] }]; }), /not nearly fixed/);
 });
 test('notes cannot carry HTML', () => { const n = notes(); n.mixups[0].title = '<img src=x>'; assert.ok(!render(n, data).includes('<img')); });
 
 test('a nearly fixed ayah opens with the ayah its other word comes from', () => {
-  const n = notes(); n.fixed = [{ ayah: '6:155', about: 'x', right: '6:155:7-8', wrong: '5:35:13', said: [WRONG] }];
+  const n = notes(); n.fixed = [{ ayah: '6:155', right: '6:155:7-8', wrong: '5:35:13', said: [WRONG] }];
   const page = render(n, data);
   assert.match(page, /<summary>Show Al-An'am 155 and Al-Ma'idah 35<\/summary>/);
 });
 
 test('words found in many places show a few examples, the count and the rest as references', () => {
-  const n = notes(), example = (words: string, weak: string) => ({ words, weak: [weak], about: 'x' });
+  const n = notes(), example = (words: string, weak: string) => ({ words, weak: [weak] });
   n.mixups[0].similar.push({ phrase: '42:52:2-3', places: [example('12:3:6-10', '12:3:7')] });
   assert.deepEqual(problems(n, data), []);
   const page = render(n, data);
@@ -99,12 +100,22 @@ test('a quote is shown with its source, and refused when it cannot be trusted', 
   assert.match(quote('كلمة', 'javascript:alert(1)'), /https/);
 });
 
+test('the page shows what each ayah means, as published, with its source', () => {
+  const n = notes(), known = explainedAyahs(n).map((ayah) => ({ ayah, text: `Text of ${ayah} <as is>`, footnotes: '[1] note', source: 'A book, version 1' }));
+  assert.deepEqual(known.map((m) => m.ayah), ['5:103', '9:8']);
+  const page = render(n, data, data, known);
+  assert.match(page, /<summary>The meaning<\/summary><p class="mean">Text of 5:103 &lt;as is&gt;<\/p><p class="note">\[1\] note/);
+  assert.equal(page.match(/Text of 9:8 /g)?.length, 1);
+  assert.equal(page.match(/A book, version 1/g)?.length, 1);
+  assert.ok(!render(n, data).includes('The meaning'), 'without internet the page is made without them');
+});
+
 test('a similar group must say which words its places share', () => {
   const n = notes(); delete (n.mixups[0].similar[0] as { phrase?: string }).phrase;
   assert.match(problems(n, data).join(), /has no "phrase"/);
 });
 test('words found in five places or fewer are all shown', () => {
-  const n = notes(), example = (words: string, weak: string) => ({ words, weak: [weak], about: 'x' });
+  const n = notes(), example = (words: string, weak: string) => ({ words, weak: [weak] });
   n.mixups[0].similar.push({ phrase: '10:95:4-7', places: [example('62:5:12-18', '62:5:15-18')] });
   assert.match(problems(n, data).join(), /only 2 ayahs, so show them all; add 10:95/);
   n.mixups[0].similar[1].places.unshift(example('10:95:1-7', '10:95:4-7'));
@@ -143,7 +154,7 @@ test('words they only peek at are found, and shown as not mutashabihat', () => {
   const quiet = peeked([[70, true], [40, true], [20, false], [2, true]]);
   assert.equal(findMixups(quiet).length, 0);
   assert.deepEqual(findStuck(quiet, []).map((s) => s.ref), ['5:103:20']);
-  const n = sectionNotes((x) => { Object.assign(x.mixups[0], { isMutashabih: false, similar: [], places: [{ ayah: '5:103', about: 'x', weak: ['5:103:20'], said: [] }] }); });
+  const n = sectionNotes((x) => { Object.assign(x.mixups[0], { isMutashabih: false, similar: [], places: [{ ayah: '5:103', weak: ['5:103:20'], said: [] }] }); });
   assert.deepEqual(problems(n, quiet), []);
   assert.match(render(n, quiet), /Not mutashabihat.*You peek at or skip/s);
   assert.match(problems(n, data).join(), /did not peek at or skip/, 'saying another word there is not a peek');
@@ -170,7 +181,7 @@ test('what used to go wrong and is right now is found, however old, and drawn on
   assert.equal(solved([[4, true], [3, true], [3, true], ...rights(2, 2, 2, 1, 0)]), false, 'a good few days are not enough');
   assert.equal(solved([[400, true], ...rights(...Array.from({ length: 40 }, (_, i) => 399 - i)), [350, true], [340, true], ...rights(80, 60, 40, 20, 0)]), false, 'a rare slip can stay away by chance');
 
-  const n = sectionNotes((x) => { x.mixups[0].places[0] = { ayah: '5:102', about: 'x', weak: ['5:102:2'], said: [] }; x.fixed = [{ ayah: '5:103', about: 'x', right: '5:103:20', wrong: '9:8:16', said: [WRONG] }]; });
+  const n = sectionNotes((x) => { x.mixups[0].places[0] = { ayah: '5:102', weak: ['5:102:2'], said: [] }; x.fixed = [{ ayah: '5:103', right: '5:103:20', wrong: '9:8:16', said: [WRONG] }]; });
   assert.ok(!problems(n, all(good), all(good)).some((p) => p.startsWith('fixed')));
   assert.match(problems({ ...n, fixed: [{ ...n.fixed[0], said: ['قليلا'] }] }, all(good)).join(), /not heard there twice/);
   assert.match(problems({ ...n, fixed: [{ ...n.fixed[0], wrong: undefined }] }, all(good)).join(), /needs "wrong"/);
@@ -203,7 +214,7 @@ test('a passage that goes right by now is not listed', () => {
   assert.deepEqual(findPassages(d), []);
 });
 test('a passage is on the page, before the mix-ups', () => {
-  const d = recited({ 139: 6, 140: 5, 141: 8 }), n: Notes = { ...notes(), passages: [{ ayahs: '37:139-141', about: 'Made-up rules.', hints: ['139 starts with {37:139:1-2}.'] }] };
+  const d = recited({ 139: 6, 140: 5, 141: 8 }), n: Notes = { ...notes(), passages: [{ ayahs: '37:139-141', hints: ['139 starts with {37:139:1-2}.'] }] };
   assert.deepEqual(problems(n, d).filter((p) => p.startsWith('passage')), []);
   assert.match(problems({ ...n, passages: [{ ...n.passages![0], ayahs: '37:138-141' }] }, d).join(), /not one that "find" lists/);
   for (const lang of ['en', 'ar'] as const) {
