@@ -114,9 +114,9 @@ test('what goes wrong is only in the closed part of a card', () => {
   }
   assert.match(render({ ...card, lang: 'ar' }).folds[0].text, /^✗ تقول: .+، والصواب: \*\*/);
   assert.match(render({ ...card, mistakes: [{ right: '6:131:2' }, { right: '6:132:7' }] }).folds[0].text, /^✗ Ayah 131: .*\n✗ Ayah 132: /);
-  const full = render({ ...card, meaning: [{ ayah: '6:131', text: 'Made-up *meaning*.', source: 'A book, V1.0.0' }], quote: { text: 'نص {6:131:10}', source: 'كتاب' }, similar: [{ from: '11:117:5', to: '11:117:8', note: 'Here:', weak: ['11:117:8'] }] });
+  const full = render({ ...card, meaning: [{ ayah: '6:131', text: 'Made-up *meaning*.', source: 'A book, V1.0.0' }], quote: { text: 'نص {6:131:10}', source: 'كتاب' }, similar: [{ phrase: '11:117:7-8', note: 'A note.', places: [{ from: '11:117:5', to: '11:117:8', weak: ['11:117:8'] }] }] });
   assert.match(full.back, /^A hint\.\n«نص \*\*[^]*~ كتاب$/);
-  assert.match(full.folds[1].text, /^Here:\n﴿… [^]*\*\*﴾ \[[^]*\]$/);
+  assert.match(full.folds[1].text, /^\*\*[^*]+\*\* comes in only one place:\nA note\.\n﴿… [^]*\*\*﴾ \[[^]*\]$/);
   assert.equal(full.folds[2].text, 'Made-up *meaning*.\n~ A book, V1.0.0');
   assert.ok(!html('~ كتاب، Site.com').includes('<bdi'), 'a source in Arabic runs from the right');
   assert.match(problems({ ...card, about: 'My own words.' } as typeof card).join(), /comes from a tafsir/);
@@ -125,4 +125,19 @@ test('what goes wrong is only in the closed part of a card', () => {
   assert.match(problems({ ...wide, weak: ['6:131:2', '6:132:7', '6:133:1'] }).join(), /more than 2 ayahs/);
   assert.match(problems({ ...wide, mistakes: [{ right: '6:131:10', said: '{11:117:8}' }, { right: '6:132:7', said: '{11:117:8}' }] }).join(), /its own card/);
   assert.ok(problems({ ...card, mistakes: [{ right: '6:131' }] }).length, 'the right words must be named');
+});
+
+test('each similar wording has its own closed part that counts its places, shows the closest and names the rest', () => {
+  const place = (from: string, to: string) => ({ from, to }), many = { phrase: '8:53:1-2', places: [place('8:53:1', '8:53:9'), place('22:6:1', '22:6:5')] };
+  const card = { id: 't1', batch: 1, createdAt: '', spot: '10:93:17', lang: 'ar' as const, cue: null, recite: ['10:93:15', '10:93:24'] as [string, string], weak: ['10:93:17'], rules: ['x'],
+    similar: [{ phrase: '10:93:17-18', places: [place('45:17:15', '45:17:20'), place('27:78:1', '27:78:5')] }, many] };
+  const [first, second] = render(card).folds;
+  assert.match(first.title, /^المتشابه: /);
+  assert.match(first.text, /جاءت في ٣ مواضع، منها هنا \(٩٣\):\n[^]*\[الجاثية: ١٧\]\n[^]*\[النمل: ٧٨\]$/);
+  assert.match(second.text, /جاءت في ٩ مواضع:[^]*\n~ والباقي: البقرة ١٧٦ · المائدة ٨٢ · الحج ٦١ و٦٢ · لقمان ٣٠ · محمد ٣ و١١$/);
+  const wrong = (similar: typeof card.similar) => problems({ ...card, similar }).join();
+  assert.equal(wrong(card.similar), '');
+  assert.match(wrong([{ phrase: '10:93:17-18', places: [place('27:78:1', '27:78:5')] }]), /show them all; add 45:17:17/);
+  assert.match(wrong([{ ...many, places: [] }]), /show 1 to 3 places/);
+  assert.match(wrong([{ phrase: '8:53:1-2', places: [place('27:78:1', '27:78:5')] }]), /does not contain/);
 });

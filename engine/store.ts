@@ -13,8 +13,9 @@ export interface Mistake { session: string; kind: MistakeKind; at: number; refs:
 export interface Session { id: string; at: number; ayahs: number[] }
 export interface Imported { importedAt: string; source: 'export' | 'mac'; sessions: Session[]; mistakes: Mistake[] }
 
-/** `note` is a line above it (often a heading for this place and the next ones), `weak` are the words to color. */
-export interface SimilarAyah { from: string; to: string; note?: string; weak?: string[] }
+/** One wording they mix this up with, in its own closed part. `phrase` (8:53:1-2) is the wording: the card counts its places and names them all.
+ * `places` are the ones shown, closest first; `weak` are the words to color. `note` is a line of its own above them. */
+export interface SimilarGroup { phrase: string; note?: string; places: { from: string; to: string; weak?: string[] }[] }
 /** Word for word from a published tafsir or translation; engine/tafsir.ts fills it in. */
 export interface Meaning { ayah: string; text: string; footnotes?: string; source: string }
 export interface CardSpec {
@@ -35,7 +36,7 @@ export interface CardSpec {
   meaning?: Meaning[];
   /** Lines on the back. {6:121:17} or {6:121:17-19} becomes the bold mushaf words. */
   rules: string[];
-  similar: SimilarAyah[];
+  similar: SimilarGroup[];
   /** A short quote from a book, in Arabic, with its Quran words as references */
   quote?: { text: string; source: string };
   /** The agent's answer to a Fix or Comment */

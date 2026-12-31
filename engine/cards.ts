@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import { analyze, printSpot, withSimilar, type WeakSpot } from './analyze.ts';
 import { INDEX, WORDS, arabicDigits, canStopAfter, indexOf, lineCount, skeleton, surahName, textOf } from './quran.ts';
+import { findPhrase } from './similar.ts';
 import { meaningText, withMeanings } from './tafsir.ts';
 import { loadCards, loadImported, loadState, saveCards, updateState, type CardSpec, type State } from './store.ts';
 
@@ -17,6 +18,8 @@ export const MAX_RECITED_LINES = 5;
 /** Leaves room to go on into the next ayah. */
 const MAX_WHOLE_LINES = 4.4;
 const MAX_BOLD = 4, MAX_RULES = 3, MAX_MISTAKES = 3, MAX_AYAHS = 2, MAX_SIMILAR = 3;
+/** As on their page: up to MAX_SHOWN other places are all shown; of more, only the MAX_CLOSEST closest, and the rest are named in a line. */
+const MAX_SHOWN = 5, MAX_CLOSEST = 3, PHRASE = /^(\d+:\d+):(\d+)(?:-(\d+))?$/;
 
 /** The word index to begin at: the natural pause closest to one line before `first`, never leaving the surah. */
 function startBefore(first: number, limit: number, ideal: number): number {
@@ -85,11 +88,25 @@ export function draftCard(spot: WeakSpot, id: string, batch: number, lang: Lang)
     const m = s.similar[0];
     if (seen.has(m.from)) continue;
     seen.add(m.from);
-    similar.push({ from: m.from, to: m.to, note: lang === 'ar' ? `${s.text}، في:` : `${s.text} belongs to:` });
+    const from = WORDS[indexOf(m.from)], to = WORDS[indexOf(m.to)];
+    if (from.surah !== to.surah || from.ayah !== to.ayah) continue;
+    const phrase = `${m.from}-${to.word}`, others = placesOf(phrase, weak.map((x) => x.ref)).others;
+    similar.push({ phrase, places: others.slice(0, others.length > MAX_SHOWN ? MAX_CLOSEST : MAX_SHOWN).map(([a, b]) => ({ from: WORDS[a].ref, to: WORDS[b].ref })) });
   }
   const refs = ([a, b]: [number, number]): [string, string] => [WORDS[a].ref, WORDS[b].ref];
   return { id, batch, createdAt: new Date().toISOString(), spot: spot.id, lang, cue: cue && refs(cue), recite: refs(recite), weak: weak.map((w) => w.ref), mistakes, rules, similar };
 }
+
+/** Every place with this wording: how many there are, whether this card's own ayahs are among them, and the others. */
+function placesOf(phrase: string, weak: string[]) {
+  const [, ayah, from, to = from] = phrase.match(PHRASE) ?? [];
+  if (!ayah) throw new Error(`"phrase" must be words like 8:53:1-2, not "${phrase}"`);
+  const text = WORDS.slice(indexOf(`${ayah}:${from}`), indexOf(`${ayah}:${to}`) + 1).map((w) => w.modern).join(' ');
+  const all = findPhrase(text), own = new Set(weak.map(verse)), others = all.filter(([a]) => !own.has(verse(WORDS[a].ref)));
+  return { count: all.length, here: all.find(([a]) => own.has(verse(WORDS[a].ref))), others };
+}
+const verse = (ref: string) => ref.split(':').slice(0, 2).join(':');
+const isShown = (group: CardSpec['similar'][number], [a, b]: [number, number]) => group.places.some((p) => indexOf(p.from) <= a && indexOf(p.to) >= b);
 
 const PLACE = /\{(\d+:\d+:\d+)(?:-(\d+))?\}/g;
 const cite = (from: string, to: string, lang: Lang, weak: string[] = []) => {
@@ -124,9 +141,17 @@ export function render(card: CardSpec): Rendered {
     if (lang === 'ar') return said ? `✗ ${at}تقول: ${said}، والصواب: ${right}` : `✗ ${at}تتوقف أو تخطئ عند: ${right}`;
     return said ? `✗ ${at}You say ${said}. It is ${right}` : `✗ ${at}You get stuck or slip at ${right}`;
   });
-  const similar = card.similar.flatMap((s) => [...(s.note ? [words(s.note, '**')] : []), cite(s.from, s.to, lang, s.weak)]);
+  const similar = card.similar.map((s) => {
+    const { count, here, others } = placesOf(s.phrase, card.weak), rest = others.filter((o) => !isShown(s, o)).map(([a]) => WORDS[a]);
+    const own = here && WORDS[here[0]], phrase = words(`{${s.phrase}}`, '');
+    const heading = lang === 'ar'
+      ? `**${phrase}** ${count === 1 ? 'لم تأت إلا في موضع واحد' : count === 2 ? 'جاءت في موضعين' : `جاءت في ${arabicDigits(count)} ${count <= 10 ? 'مواضع' : 'موضعًا'}`}${own ? `، منها هنا (${arabicDigits(own.ayah)})` : ''}:`
+      : `**${phrase}** comes in ${count === 1 ? 'only one place' : `${count} places`}${own ? `, one of them here (${own.ayah})` : ''}:`;
+    const named = [...Map.groupBy(rest, (w) => w.surah)].map(([surah, at]) => `${surahName(surah, lang)} ${[...new Set(at.map((w) => w.ayah))].map((a) => (lang === 'ar' ? arabicDigits(a) : a)).join(lang === 'ar' ? ' و' : ', ')}`).join(' · ');
+    return { title: lang === 'ar' ? `المتشابه: ${phrase}` : `Similar: ${phrase}`, text: [heading, ...(s.note ? [words(s.note, '**')] : []), ...s.places.map((p) => cite(p.from, p.to, lang, p.weak)), ...(named ? [`~ ${lang === 'ar' ? 'والباقي' : 'The rest'}: ${named}`] : [])].join('\n') };
+  });
   const quote = card.quote ? [`«${words(card.quote.text, '**')}»`, `~ ${card.quote.source}`] : [];
-  const folds = [{ title: lang === 'ar' ? 'خطئي' : 'My mistake', text: mistakes.join('\n') }, { title: lang === 'ar' ? 'المواضع المتشابهة' : 'The similar places', text: similar.join('\n') }, { title: lang === 'ar' ? 'المعنى' : 'The meaning', text: meaningText(card.meaning ?? [], lang) }].filter((f) => f.text);
+  const folds = [{ title: lang === 'ar' ? 'خطئي' : 'My mistake', text: mistakes.join('\n') }, ...similar, { title: lang === 'ar' ? 'المعنى' : 'The meaning', text: meaningText(card.meaning ?? [], lang) }].filter((f) => f.text);
   return { front: `${title}\n\n${cue}`, answer: textOf(start, end, new Set(card.weak)), back: [...rules, ...quote].join('\n'), folds };
 }
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -153,14 +178,27 @@ export function problems(card: CardSpec): string[] {
   const out: string[] = [];
   const place = (ref: string) => { if (!INDEX.has(ref)) out.push(`no such word: ${ref}`); return INDEX.get(ref); };
   const a = place(card.recite[0]), b = place(card.recite[1]), c = card.cue && place(card.cue[0]), d = card.cue && place(card.cue[1]);
+  if (card.similar.length > MAX_SIMILAR) out.push(`has more than ${MAX_SIMILAR} similar wordings`);
   for (const s of card.similar) {
-    const from = place(s.from), to = place(s.to);
-    if (from !== undefined && to !== undefined && (to < from || lineCount(from, to) > 2)) out.push(`similar ${s.from} to ${s.to} is backwards or longer than 2 lines`);
+    const areThere = s.places.map((p) => {
+      const from = place(p.from), to = place(p.to);
+      if (from === undefined || to === undefined) return false;
+      if (to < from || lineCount(from, to) > 2) out.push(`similar ${p.from} to ${p.to} is backwards or longer than 2 lines`);
+      return true;
+    });
+    if (areThere.includes(false)) continue;
+    try {
+      const { others } = placesOf(s.phrase, card.weak), missing = others.filter((o) => !isShown(s, o)).map(([a]) => WORDS[a].ref);
+      for (const p of s.places) if (!others.some(([a, b]) => indexOf(p.from) <= a && indexOf(p.to) >= b)) out.push(`similar ${p.from} to ${p.to} does not contain ${s.phrase}, or is this card's own ayah`);
+      const max = others.length > MAX_SHOWN ? MAX_CLOSEST : MAX_SHOWN;
+      if (!s.places.length || s.places.length > max) out.push(`similar ${s.phrase}: show 1 to ${max} places, the closest to this ayah`);
+      else if (missing.length && others.length <= MAX_SHOWN) out.push(`similar ${s.phrase} has few places, so show them all; add ${missing.join(', ')}`);
+    } catch (e) { out.push((e as Error).message); }
   }
   if ([card, ...card.similar].some((x) => 'about' in x)) out.push('explains an ayah in "about"; remove it, the meaning comes from a tafsir');
   if ((card.mistakes?.length ?? 0) > MAX_MISTAKES) out.push(`names more than ${MAX_MISTAKES} mistakes`);
   for (const m of card.mistakes ?? []) if (!/^\d+:\d+:\d+(-\d+)?$/.test(m.right)) out.push(`mistakes: "right" must be words like 6:121:17 or 6:121:17-19, not "${m.right}"`);
-  for (const r of [...card.rules, card.quote?.text ?? '', ...card.similar.flatMap((s) => [s.note ?? '', ...(s.weak ?? []).map((w) => `{${w}}`)]), ...(card.mistakes ?? []).flatMap((m) => [`{${m.right}}`, m.said ?? ''])]) {
+  for (const r of [...card.rules, card.quote?.text ?? '', ...card.similar.flatMap((s) => [s.note ?? '', ...s.places.flatMap((p) => p.weak ?? []).map((w) => `{${w}}`)]), ...(card.mistakes ?? []).flatMap((m) => [`{${m.right}}`, m.said ?? ''])]) {
     for (const [, from, to] of r.matchAll(PLACE)) { place(from); if (to) place(from.replace(/\d+$/, to)); }
     if (/[\u06D6-\u06ED\u0671]/.test(r.replace(PLACE, ''))) out.push('a rule has typed mushaf text; name the words as {surah:ayah:word} instead');
   }
