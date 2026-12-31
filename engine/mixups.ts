@@ -1,4 +1,5 @@
-// Finds the wordings that get mixed up, and shows how they went in each of the last three months. People change, so older mistakes are ignored.
+// Finds the wordings that get mixed up, and shows how they went in each of the last three months. People change, so older mistakes are ignored,
+// except to say what used to go wrong and is right now (solved).
 // Used by report.ts.
 import { AYAHS, INDEX, WORDS, skeleton } from './quran.ts';
 import { findPhrase, findSimilar, type Match } from './similar.ts';
@@ -17,20 +18,20 @@ const MIN_AYAHS = 20, MIN_VISITS = 40;
 
 export interface Visit { session: string; at: number }
 export interface Dot { at: number; isWrong: boolean }
-/** `months`: oldest first; `recent` is the last of them and `before` the others. */
-export interface History { months: Dot[][]; before: Dot[]; recent: Dot[] }
+/** `months`: oldest first; `recent` is the last of them and `before` the others; `dots` is everything in the data. */
+export interface History { dots: Dot[]; months: Dot[][]; before: Dot[]; recent: Dot[] }
 export interface Data { now: number; visits: Map<string, Visit[]>; mistakes: Map<string, Mistake[]> }
 
 const ayahOf = (ref: string) => ref.split(':').slice(0, 2).join(':');
 const push = <T>(map: Map<string, T[]>, key: string, value: T) => { (map.get(key) ?? map.set(key, []).get(key)!).push(value); };
 
-/** Who recited what in the last 90 days, and what went wrong, by ayah. A visit is one ayah in one session that Tarteel checked. */
-export function prepare(imported: Imported, inScope: (ayah: string) => boolean = () => true): Data {
+/** Who recited what in the last 90 days (or `days`), and what went wrong, by ayah. A visit is one ayah in one session that Tarteel checked. */
+export function prepare(imported: Imported, inScope: (ayah: string) => boolean = () => true, days = WINDOW_DAYS): Data {
   const now = imported.sessions.reduce((max, s) => Math.max(max, s.at), 0);
   const visits = new Map<string, Visit[]>(), mistakes = new Map<string, Mistake[]>();
-  for (const s of imported.sessions) if (now - s.at < WINDOW_DAYS * DAY) for (const a of new Set(s.ayahs)) if (AYAHS[a - 1] && inScope(AYAHS[a - 1])) push(visits, AYAHS[a - 1], { session: s.id, at: s.at });
+  for (const s of imported.sessions) if (now - s.at < days * DAY) for (const a of new Set(s.ayahs)) if (AYAHS[a - 1] && inScope(AYAHS[a - 1])) push(visits, AYAHS[a - 1], { session: s.id, at: s.at });
   for (const list of visits.values()) list.sort((a, b) => a.at - b.at);
-  for (const m of imported.mistakes) if (now - m.at < WINDOW_DAYS * DAY) for (const a of new Set(m.refs.map(ayahOf))) if (inScope(a)) push(mistakes, a, m);
+  for (const m of imported.mistakes) if (now - m.at < days * DAY) for (const a of new Set(m.refs.map(ayahOf))) if (inScope(a)) push(mistakes, a, m);
   return { now, visits, mistakes };
 }
 export const wrong = (dots: Dot[]) => dots.filter((x) => x.isWrong).length;
@@ -38,7 +39,7 @@ export const wrong = (dots: Dot[]) => dots.filter((x) => x.isWrong).length;
 function split(d: Data, ayah: string, sessions: ReadonlySet<string>): History {
   const dots = (d.visits.get(ayah) ?? []).map((v) => ({ at: v.at, isWrong: sessions.has(v.session) }));
   const months = Array.from({ length: MONTHS }, (_, n) => dots.filter((x) => MONTHS - 1 - Math.floor((d.now - x.at) / (MONTH_DAYS * DAY)) === n));
-  return { months, before: months.slice(0, -1).flat(), recent: months.at(-1)! };
+  return { dots, months, before: months.slice(0, -1).flat(), recent: months.at(-1)! };
 }
 /** Each recitation of the ayah: was one of the `said` words heard near the `weak` words? With nothing in `said`: did they peek at or skip one of the `weak` words? */
 export function history(d: Data, ayah: string, said: string[], weak: string[]): History {
@@ -130,3 +131,23 @@ export function findStuck(d: Data, mixups: Mixup[], min = MIN_SESSIONS): Mixup[]
 /** Went wrong before and hardly does now: worth a word of encouragement, not work. */
 export const isNearlyFixed = (h: History) => wrong(h.before) + wrong(h.recent) >= 3 && h.recent.length >= 5
   && (trend(h).trend === 'right' || (trend(h).trend === 'better' && wrong(h.recent) / h.recent.length <= 0.25));
+
+/** Every recitation of the ayah, oldest first: `before` ends with the last mistake of any kind at or near these words, `since` is all right. */
+export interface Past { before: Dot[]; since: Dot[] }
+export function past(all: Data, ayah: string, weak: string[]): Past {
+  const at = weak.map((r) => INDEX.get(r)!), near = (r: string) => at.some((i) => Math.abs(i - INDEX.get(r)!) <= NEAR);
+  const bad = new Set((all.mistakes.get(ayah) ?? []).filter((m) => m.refs.some((r) => ayahOf(r) === ayah && near(r))).map((m) => m.session));
+  const dots = (all.visits.get(ayah) ?? []).map((v) => ({ at: v.at, isWrong: bad.has(v.session) })), last = dots.findLastIndex((x) => x.isWrong);
+  return { before: dots.slice(0, last + 1), since: dots.slice(last + 1) };
+}
+/** Used to go wrong and is right now: 5 right in a row, on 3 days or more, over 2 weeks or more, still recited lately, and a run that chance alone would rarely give. */
+export function isSolved({ before, since }: Past, now: number): boolean {
+  if (wrong(before) < MIN_SESSIONS || since.length < 5) return false;
+  const days = new Set(since.map((x) => Math.floor(x.at / DAY))).size, luck = (1 - wrong(before) / before.length) ** since.length;
+  return days >= 3 && since.at(-1)!.at - before.at(-1)!.at >= 14 * DAY && now - since.at(-1)!.at < WINDOW_DAYS * DAY && luck <= 0.1;
+}
+/** Mix-ups from any time that are solved now, the ones that went wrong most often first. `all` covers every recitation, not only 90 days. */
+export function findSolved(all: Data): (Mixup & { past: Past })[] {
+  const mixups = findMixups(all);
+  return [...mixups, ...findStuck(all, mixups)].map((m) => ({ ...m, past: past(all, m.ayah, [m.ref]) })).filter((m) => isSolved(m.past, all.now)).sort((a, b) => wrong(b.past.before) - wrong(a.past.before));
+}

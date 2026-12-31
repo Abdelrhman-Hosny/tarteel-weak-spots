@@ -4,7 +4,7 @@ import './sample.ts';
 import type { Notes } from '../engine/report.ts';
 
 const { convert } = await import('../engine/import.ts');
-const { compare, findMixups, findStuck, history, isNearlyFixed, prepare, trend } = await import('../engine/mixups.ts');
+const { compare, findMixups, findSolved, findStuck, history, isSolved, past, isNearlyFixed, prepare, trend } = await import('../engine/mixups.ts');
 const { problems, render } = await import('../engine/report.ts');
 const { AYAHS } = await import('../engine/quran.ts');
 
@@ -153,4 +153,28 @@ test('a part of a surah keeps other ayahs out', () => {
   const imported = convert([{ session_id: 'a', started_at: new Date(NOW).toISOString(), ayahs: [id('5:102'), id('5:103')], session_type: 'RECITE', recitation_mode: 'DETECTION' }], [{ session_id: 'a', mistake_type: 'PEEKED_WORDS', positions: [{ surah_number: 5, ayah_number: 103, word_number: 20 }], expected: '', received: '', created: '' }]);
   assert.equal(findStuck(prepare(imported), [], 1).length, 1);
   assert.equal(findStuck(prepare(imported, (a) => a === '5:102'), [], 1).length, 0);
+});
+
+test('what used to go wrong and is right now is found, however old, and drawn on a surah page', () => {
+  const all = (list: [number, boolean][]) => {
+    const sessions = list.map(([d], n) => ({ session_id: `q${n}`, started_at: new Date(NOW - d * DAY).toISOString(), ayahs: [id('5:103')], session_type: 'RECITE', recitation_mode: 'DETECTION' }));
+    const mistakes = list.flatMap(([, isWrong], n) => (isWrong ? [{ session_id: `q${n}`, mistake_type: 'EXTRA_WORDS', positions: [{ surah_number: 5, ayah_number: 103, word_number: 20 }], expected: '', received: WRONG, created: '' }] : []));
+    return prepare(convert(sessions, mistakes), undefined, Infinity);
+  };
+  const solved = (list: [number, boolean][]) => { const d = all(list); return isSolved(past(d, '5:103', ['5:103:20']), d.now); };
+  const wrongs: [number, boolean][] = [[400, true], [390, false], [380, true], [370, true]], rights = (...days: number[]) => days.map((d): [number, boolean] => [d, false]);
+  const good = [...wrongs, ...rights(80, 60, 40, 20, 0)];
+  assert.deepEqual([solved(good), findSolved(all(good)).map((f) => f.ref)], [true, ['5:103:20']]);
+  assert.equal(solved([...wrongs, ...rights(80, 60, 0)]), false, 'three right are too few');
+  assert.equal(solved([...good, [0, true]]), false, 'wrong again');
+  assert.equal(solved([[4, true], [3, true], [3, true], ...rights(2, 2, 2, 1, 0)]), false, 'a good few days are not enough');
+  assert.equal(solved([[400, true], ...rights(...Array.from({ length: 40 }, (_, i) => 399 - i)), [350, true], [340, true], ...rights(80, 60, 40, 20, 0)]), false, 'a rare slip can stay away by chance');
+
+  const n = surahNotes((x) => { x.mixups[0].places[0] = { ayah: '5:102', about: 'x', weak: ['5:102:2'], said: [] }; x.fixed = [{ ayah: '5:103', about: 'x', right: '5:103:20', wrong: '9:8:16', said: [WRONG] }]; });
+  assert.ok(!problems(n, all(good), all(good)).some((p) => p.startsWith('fixed')));
+  assert.match(problems({ ...n, fixed: [{ ...n.fixed[0], said: ['قليلا'] }] }, all(good)).join(), /not heard there twice/);
+  assert.match(problems({ ...n, fixed: [{ ...n.fixed[0], wrong: undefined }] }, all(good)).join(), /needs "wrong"/);
+  assert.match(problems(surahNotes((x) => { x.fixed = n.fixed; }), all(good)).join(), /also in the mix-ups/);
+  for (const lang of ['en', 'ar'] as const) assert.ok(!/undefined|NaN|\{\d|\*\*/.test(render({ ...n, lang }, all(good)).replace(/<style>.*<\/style>/s, '')));
+  assert.match(render(n, all(good)), /You now get one thing right that you used to get wrong.*went wrong at these words 3 of 4 times.*right all 5 times/s);
 });

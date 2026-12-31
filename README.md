@@ -32,7 +32,7 @@ Come back in a few weeks with new data to see what changed.
 | Say | You get |
 |---|---|
 | `/start` | Your data from Tarteel, then one page with the mix-ups that keep coming back |
-| `/surah Al-A'raf`, or "I'm revising Al-A'raf" | Your most common mistakes in that surah, which come from similar ayahs (mutashabihat) and which don't, and a hint for each |
+| `/surah Al-A'raf`, or "I'm revising Al-A'raf" | Your most common mistakes in that surah, which come from similar ayahs (mutashabihat) and which don't, a hint for each, and what you used to get wrong and now get right |
 | `/cards` | A few Anki cards. Claude asks if you want to review them first. If you do, you press Keep, Fix, Drop or Comment on each one in the browser, and only the cards you keep go into the file |
 
 Without Claude, run `npm install` and `npm start`. You get the Anki cards with simpler notes, but not the page: its hints need Claude.
