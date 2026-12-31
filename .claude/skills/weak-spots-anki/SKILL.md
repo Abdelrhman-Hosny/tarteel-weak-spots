@@ -10,7 +10,15 @@ The cards are a small extra: 3 to 5 weak spots at a time. Before anything goes i
 If there is no data yet, follow sections 1 to 3 of `.claude/skills/weak-spots/SKILL.md` first. Everything happens in the chat; the browser is only for reviewing the cards and setting up Anki.
 
 1. **Pick 3 to 5 spots, in the chat.** `node engine/analyze.ts 10` prints how many there are in each surah and the top ones with their evidence; add `--section 5` at the end (or any section, as in the `weak-spots-section` skill) for one part of the Quran.
-   - If they did not say from where, show them what there is before they choose. Run `analyze.ts 7 --section <surah>` for the three surahs with the most weak spots, and give a short overview: for each surah how many weak spots it has, and 2 or 3 of the clearest mistakes with what they say, what is right, and how often ("Al-A'raf 57: you say لعلهم instead of لعلكم, in 8 of the 12 sessions you recited it"). Take the count of that one mistake, not of the whole spot. Then say which you would start with and why.
+   - If they did not say from where, show them what there is before they choose. Run `analyze.ts 7 --section <surah>` for the three surahs with the most weak spots, and give a short overview: for each surah how many weak spots it has, and 2 or 3 of the clearest mistakes with what they say, what is right, and how often ("Al-A'raf 57: you say لعلهم instead of لعلكم, in 8 of the 12 sessions you recited it"). Take the count of that one mistake, not of the whole spot, and leave out what already has a card. Then say which you would start with and why. Keep this layout, in their language:
+     ```
+     **Al-An'am: 68 weak spots**
+     - 155: you say <what they say> instead of <the right words>, in 5 sessions
+     - 159: …
+     **Al-A'raf: 65 weak spots**
+     - 57: …, in 8 of 12 sessions
+     **I would start with Al-An'am.** <one sentence why>
+     ```
    - Then let them choose, with a question that has buttons if you have a tool for it: one of these surahs (your suggestion first), "You decide for me", or "Help me work it out". They can always name another part. Each option says what is in it, because the question may be all they see.
    - "Help me work it out": ask one or two short questions, such as what they are revising now, and whether they want one passage in depth or the most frequent mistakes from everywhere. Then suggest 3 to 5 spots and let them change the list.
    - "You decide for me": choose spots that follow each other in a weak passage (`node engine/report.ts find 1` lists those first), as a few cards on one passage help more than cards from all over. Tell them which ones and why, in a line each, and go on; they can still drop any in the review.
