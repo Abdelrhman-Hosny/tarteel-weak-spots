@@ -47,6 +47,11 @@ test('every place in the Quran gives a span that fits on a card', () => {
     assert.ok(a <= i && b >= i && WORDS[a].surah === WORDS[b].surah && lineCount(a, b) <= 5.5, WORDS[i].ref);
     if (cue) assert.ok(cue[1] === a - 1 && cue[0] <= cue[1] && WORDS[cue[0]].surah === WORDS[a].surah, WORDS[i].ref);
     else assert.ok(a === 0 || WORDS[a - 1].surah !== WORDS[a].surah, WORDS[i].ref);
+    // The front is the ayah before, and all of the ayah is recited, unless it is too long for one card.
+    let from = i, to = i;
+    while (from > 0 && !WORDS[from - 1].isMarker) from--;
+    while (!WORDS[to].isMarker) to++;
+    if (lineCount(from, to) <= 4.4) assert.ok(a === from && b >= to, WORDS[i].ref);
   }
 });
 test('switching the language redoes drafts but not notes written by hand', () => {

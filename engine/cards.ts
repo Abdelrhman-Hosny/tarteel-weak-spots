@@ -12,6 +12,8 @@ import { loadCards, loadImported, loadState, saveCards, updateState, type CardSp
 
 type Lang = State['lang'];
 export const MAX_RECITED_LINES = 5;
+/** Leaves room to go on into the next ayah. */
+const MAX_WHOLE_LINES = 4.4;
 const MAX_BOLD = 4, MAX_RULES = 3, MAX_MISTAKES = 3, MAX_SIMILAR = 3;
 
 /** The word index to begin at: the natural pause closest to one line before `first`, never leaving the surah. */
@@ -30,14 +32,16 @@ function startBefore(first: number, limit: number, ideal: number): number {
   return best;
 }
 
-/** Which words to show and which to recite: about a line of cue, a run-up, the weak words, then on into the next ayah when it is near. */
+/** Which words to show and which to recite. The front is the end of the ayah before; they recite the whole ayah with the weak words and go on into the
+ * next one. Only an ayah too long for one card starts at a pause inside it. */
 export function planSpan(first: number, last: number): { cue: [number, number] | null; recite: [number, number] } {
   const surah = WORDS[first].surah, inSurah = (i: number) => i >= 0 && i < WORDS.length && WORDS[i].surah === surah;
-  const start = startBefore(first, 1.3, 0.7);
-  let ayahEnd = last;
+  let ayahEnd = last, ayahStart = first;
   while (!WORDS[ayahEnd].isMarker) ayahEnd++;
+  while (inSurah(ayahStart - 1) && !WORDS[ayahStart - 1].isMarker) ayahStart--;
+  const isWhole = lineCount(ayahStart, ayahEnd) <= MAX_WHOLE_LINES, start = isWhole ? ayahStart : startBefore(first, 1.3, 0.7);
   let end = ayahEnd;
-  if (lineCount(last, ayahEnd) > 1.6 || lineCount(start, ayahEnd) > MAX_RECITED_LINES) {
+  if ((!isWhole && lineCount(last, ayahEnd) > 1.6) || lineCount(start, ayahEnd) > MAX_RECITED_LINES) {
     end = last;
     for (let i = last; i < ayahEnd && lineCount(last, i) <= 1.4; i++) if (canStopAfter(i)) { end = i; if (lineCount(last, i) >= 0.5) break; }
     if (end === last) while (end < ayahEnd && lineCount(last, end) < 0.8) end++;
