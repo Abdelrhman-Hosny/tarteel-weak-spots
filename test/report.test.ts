@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import './sample.ts';
+import type { Notes } from '../engine/report.ts';
+
+const { convert } = await import('../engine/import.ts');
+const { compare, findMixups, findStuck, history, isNearlyFixed, prepare, trend } = await import('../engine/mixups.ts');
+const { problems, render } = await import('../engine/report.ts');
+const { AYAHS } = await import('../engine/quran.ts');
+
+const DAY = 86_400_000, NOW = Date.parse('2026-01-31T08:00:00Z'), WRONG = 'فَاسِقُونَ';
+const id = (key: string) => AYAHS.indexOf(key) + 1;
+/** One session per entry: how many days ago, and whether 5:103 went wrong with the word from 9:8. */
+function made(list: [daysAgo: number, isWrong: boolean][], said = WRONG) {
+  const sessions = list.map(([d], n) => ({ session_id: `s${n}`, started_at: new Date(NOW - d * DAY).toISOString(), ayahs: [id('5:102'), id('5:103')], session_type: 'RECITE', recitation_mode: 'DETECTION' }));
+  const mistakes = list.flatMap(([, isWrong], n) => (isWrong ? [{ session_id: `s${n}`, mistake_type: 'EXTRA_WORDS', positions: [{ surah_number: 5, ayah_number: 103, word_number: 20 }], expected: '', received: said, created: '' }] : []));
+  return prepare(convert(sessions, mistakes));
+}
+const data = made([[200, true], [80, false], [60, true], [40, false], [20, true], [10, true], [0, true]]);
+const notes = (): Notes => ({
+  lang: 'en',
+  mixups: [{
+    title: 'How Al-Ma\'idah 103 ends', hints: ['{5:103:19-21} comes only here.'], recite: ['5:102-104'],
+    places: [{ ayah: '5:103', about: 'About made-up rules.', weak: ['5:103:20-21'], said: [WRONG], from: '9:8:16' }],
+    similar: [{ phrase: '9:8:15-16', heading: 'One place', places: [{ words: '9:8:13-16', weak: ['9:8:16'], about: 'About broken treaties.' }] }],
+  }],
+  fixed: [],
+});
+
+test('the last month is kept apart from the two before it, and older mistakes are ignored', () => {
+  const h = history(data, '5:103', [WRONG], ['5:103:20']);
+  assert.deepEqual([h.before.map((d) => d.isWrong), h.recent.map((d) => d.isWrong)], [[false, true, false], [true, true, true]]);
+  assert.equal(trend(h).trend, 'worse');
+});
+test('a repeated mix-up is found with the place its words come from', () => {
+  const [found, ...rest] = findMixups(data);
+  assert.equal(rest.length, 0);
+  assert.equal(found.ref, '5:103:20');
+  assert.ok(found.heard[0].similar.some((m) => m.from.startsWith('9:8:')));
+});
+test('words that are nowhere in the Quran are not a mix-up', () => assert.equal(findMixups(made([[3, true], [2, true], [1, true], [0, true]], 'بلابلا')).length, 0));
+test('trends', () => {
+  const t = (list: [number, boolean][]) => { const h = history(made(list), '5:103', [WRONG], ['5:103:20']); return [trend(h).trend, isNearlyFixed(h)]; };
+  assert.deepEqual(t([[50, true], [40, true], [0, true]]), ['always', false]);
+  assert.deepEqual(t([[50, true], [45, true], [40, true], [9, false], [8, false], [7, false], [6, false], [0, false]]), ['right', true]);
+  assert.deepEqual(t([[80, true], [70, true], [50, false], [40, false], [2, false]]).slice(0, 1), ['right'], 'right three times in a row is not still wrong');
+  assert.deepEqual(t([[50, true], [40, false], [0, true]]), ['still', false], 'one recitation is no trend');
+  assert.deepEqual(t([[50, true], [40, true], [9, true], [8, true], [0, false]]), ['still', false], 'mostly wrong is not better');
+});
+test('too little data gives no percentages, and the page still works', () => {
+  assert.deepEqual(compare(data), { all: null, surahs: [] });
+  assert.deepEqual(problems(notes(), data), []);
+  for (const lang of ['en', 'ar'] as const) {
+    const page = render({ ...notes(), lang }, data);
+    assert.ok(!/undefined|NaN|\{\d|\*\*/.test(page.replace(/<style>.*<\/style>/s, '')));
+    assert.equal(page.match(/class="no"/g)?.length, 3, 'the ayahs to recite are on the page');
+  }
+});
+test('notes that would mislead are refused', () => {
+  const bad = (change: (n: Notes) => void) => { const n = notes(); change(n); return problems(n, data).join('\n'); };
+  assert.match(bad((n) => { n.mixups[0].similar = []; }), /never shows that ayah/);
+  assert.match(bad((n) => { n.mixups[0].hints = ['It ends with يعقلون']; }), /typed Quran words/);
+  assert.match(bad((n) => { n.mixups[0].hints = ['{5:103:99}']; }), /no such words/);
+  assert.match(bad((n) => { n.mixups[0].places[0].said = ['قليلا']; }), /not heard/);
+  assert.match(bad((n) => { n.mixups[0].places[0].about = ''; }), /empty/);
+  assert.match(bad((n) => { n.mixups[0].recite = ['5:104-105']; }), /not in "recite"/);
+  assert.match(bad((n) => { n.fixed = [{ ayah: '5:103', about: 'x', right: '5:103:20', wrong: '9:8:16', said: [WRONG] }]; }), /not nearly fixed/);
+});
+test('notes cannot carry HTML', () => { const n = notes(); n.mixups[0].title = '<img src=x>'; assert.ok(!render(n, data).includes('<img')); });
+
+test('a nearly fixed ayah opens with the ayah its other word comes from', () => {
+  const n = notes(); n.fixed = [{ ayah: '6:155', about: 'x', right: '6:155:7-8', wrong: '5:35:13', said: [WRONG] }];
+  const page = render(n, data);
+  assert.match(page, /<summary>Show Al-An'am 155 and Al-Ma'idah 35<\/summary>/);
+});
+
+test('words found in many places show a few examples, the count and the rest as references', () => {
+  const n = notes(), example = (words: string, weak: string) => ({ words, weak: [weak], about: 'x' });
+  n.mixups[0].similar.push({ phrase: '42:52:2-3', places: [example('12:3:6-10', '12:3:7')] });
+  assert.deepEqual(problems(n, data), []);
+  const page = render(n, data);
+  assert.match(page, /comes in 10 places/);
+  const spelled = notes(); spelled.mixups[0].similar.push({ phrase: '7:182:2-3', places: [example('10:73:9-12', '10:73:12')] });
+  assert.match(render(spelled, data), /comes in 18 places/, 'mushaf spelling differs from modern spelling');
+  assert.match(page, /The rest: An-Nisa 163 · Ar-Ra'd 30 · An-Nahl 123 · Al-Isra 73, 86 · Fatir 31 · Ash-Shuraa 7, 13, 52</);
+  n.mixups[0].similar[1].places = [example('9:8:13-16', '9:8:16')];
+  assert.match(problems(n, data).join(), /does not contain the phrase/);
+  n.mixups[0].similar[1].places = Array(4).fill(example('12:3:6-10', '12:3:7'));
+  assert.match(problems(n, data).join(), /3 at most/);
+});
+
+test('a quote is shown with its source, and refused when it cannot be trusted', () => {
+  const n = notes(), quote = (text: string, url?: string) => { n.mixups[0].quote = { text, source: 'كتاب، ص 5', url }; return problems(n, data).join(); };
+  assert.equal(quote('{5:103:19-21} مرة واحدة', 'https://example.org/"x'), '');
+  const page = render(n, data);
+  assert.match(page, /<blockquote dir="rtl">.*مرة واحدة.*href="https:\/\/example.org\/&quot;x".*كتاب، ص 5/);
+  assert.match(quote('وَأَكْثَرُهُمْ لا يعقلون'), /typed Quran words/);
+  assert.match(quote('كلمة '.repeat(60)), /is long/);
+  assert.match(quote('كلمة', 'javascript:alert(1)'), /https/);
+});
+
+test('a similar group must say which words its places share', () => {
+  const n = notes(); delete (n.mixups[0].similar[0] as { phrase?: string }).phrase;
+  assert.match(problems(n, data).join(), /has no "phrase"/);
+});
+test('words found in five places or fewer are all shown', () => {
+  const n = notes(), example = (words: string, weak: string) => ({ words, weak: [weak], about: 'x' });
+  n.mixups[0].similar.push({ phrase: '10:95:4-7', places: [example('62:5:12-18', '62:5:15-18')] });
+  assert.match(problems(n, data).join(), /only 2 ayahs, so show them all; add 10:95/);
+  n.mixups[0].similar[1].places.unshift(example('10:95:1-7', '10:95:4-7'));
+  assert.deepEqual(problems(n, data), []);
+  const page = render(n, data);
+  assert.match(page, /comes in only 2 places/);
+  assert.ok(!page.includes('The rest:'));
+});
+
+const surahNotes = (change: (n: Notes) => void = () => {}): Notes => { const n = notes(); n.surah = '5'; n.mixups[0].isMutashabih = true; change(n); return n; };
+/** 5:103:20 peeked at, with nothing said, on these days. */
+function peeked(list: [daysAgo: number, isWrong: boolean][]) {
+  const sessions = list.map(([d], n) => ({ session_id: `p${n}`, started_at: new Date(NOW - d * DAY).toISOString(), ayahs: [id('5:102'), id('5:103')], session_type: 'RECITE', recitation_mode: 'DETECTION' }));
+  const mistakes = list.flatMap(([, isWrong], n) => (isWrong ? [{ session_id: `p${n}`, mistake_type: 'PEEKED_WORDS', positions: [{ surah_number: 5, ayah_number: 103, word_number: 20 }], expected: '', received: '', created: '' }] : []));
+  return prepare(convert(sessions, mistakes));
+}
+test('the three months are drawn one by one, and nothing older is', () => {
+  const h = history(data, '5:103', [WRONG], ['5:103:20']);
+  assert.deepEqual(h.months.map((m) => m.length), [2, 1, 3], 'the session 200 days ago is not counted');
+  const page = render(notes(), data);
+  for (const label of ['First month', 'Second month', 'Last month']) assert.ok(page.includes(label));
+});
+test('a surah page says which mistakes are mutashabihat', () => {
+  assert.deepEqual(problems(surahNotes(), data), []);
+  const page = render(surahNotes(), data);
+  assert.match(page, /Revising Al-Ma'idah/);
+  assert.match(page, /Mutashabihat: you mix these up/);
+  assert.ok(!page.includes('Not mutashabihat'));
+  const bad = (change: (n: Notes) => void) => problems(surahNotes(change), data).join();
+  assert.match(bad((n) => { delete n.mixups[0].isMutashabih; }), /say in "isMutashabih"/);
+  assert.match(bad((n) => { n.mixups[0].isMutashabih = false; }), /so it is mutashabihat/);
+  assert.match(bad((n) => { n.surah = '5:1-50'; }), /5:103: is outside 5:1-50/);
+  assert.match(bad((n) => { n.surah = '115'; }), /no such surah/);
+});
+test('words they only peek at are found, and shown as not mutashabihat', () => {
+  const quiet = peeked([[70, true], [40, true], [20, false], [2, true]]);
+  assert.equal(findMixups(quiet).length, 0);
+  assert.deepEqual(findStuck(quiet, []).map((s) => s.ref), ['5:103:20']);
+  const n = surahNotes((x) => { Object.assign(x.mixups[0], { isMutashabih: false, similar: [], places: [{ ayah: '5:103', about: 'x', weak: ['5:103:20'], said: [] }] }); });
+  assert.deepEqual(problems(n, quiet), []);
+  assert.match(render(n, quiet), /Not mutashabihat.*You peek at or skip/s);
+  assert.match(problems(n, data).join(), /did not peek at or skip/, 'saying another word there is not a peek');
+  for (const lang of ['en', 'ar'] as const) assert.ok(!/undefined|NaN|\{\d|\*\*/.test(render({ ...n, lang }, quiet).replace(/<style>.*<\/style>/s, '')));
+});
+test('a part of a surah keeps other ayahs out', () => {
+  const imported = convert([{ session_id: 'a', started_at: new Date(NOW).toISOString(), ayahs: [id('5:102'), id('5:103')], session_type: 'RECITE', recitation_mode: 'DETECTION' }], [{ session_id: 'a', mistake_type: 'PEEKED_WORDS', positions: [{ surah_number: 5, ayah_number: 103, word_number: 20 }], expected: '', received: '', created: '' }]);
+  assert.equal(findStuck(prepare(imported), [], 1).length, 1);
+  assert.equal(findStuck(prepare(imported, (a) => a === '5:102'), [], 1).length, 0);
+});

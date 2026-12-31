@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarteel to Anki</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="bar-inner">
+    <h1>Tarteel to Anki</h1>
+    <nav id="steps" aria-label="Steps">
+      <a href="#start"><span class="n">1</span>Your data</a>
+      <a href="#fix"><span class="n">2</span>What to fix</a>
+      <a href="#spots"><span class="n">3</span>Cards</a>
+      <a href="#review"><span class="n">4</span>Review</a>
+      <a href="#anki"><span class="n">5</span>Anki</a>
+    </nav>
+  </div>
+  <p id="error" role="alert" hidden></p>
+</header>
+<main>
+  <section id="start" class="page" hidden>
+    <div class="intro">
+      <h2 class="big">See what you keep getting wrong, and how to fix it</h2>
+      <p>Claude goes through your last three months in Tarteel. You get one page with the mix-ups that keep coming back, the similar ayahs behind them, and a hint for each. Anki cards are there if you want them.</p>
+    </div>
+    <div class="panel" id="have-data" hidden></div>
+    <div class="panel" id="get-data">
+      <h2 id="get-title">First, I need your mistakes from Tarteel</h2>
+      <p>Tarteel lets you download your own data. It works with a free or a paid account, on any phone.</p>
+      <p class="privacy"><b>Your data stays on this computer.</b> There is no account and no server, and it is not shared with other people. The mistakes Claude reads to help you become part of your chat with Claude, like anything else you show it.</p>
+      <div class="row"><button type="button" class="primary" id="fetch">Get it for me</button><button type="button" id="stop-fetch" hidden>Stop</button></div>
+      <p class="hint">A new browser window opens on Tarteel's website. You sign in there yourself; I never see your password. Then I ask Tarteel for your sessions and mistakes only, wait for the file and bring it in. It usually takes a few minutes. Needs Chrome or Edge.</p>
+      <ol id="fetch-log" aria-live="polite" hidden></ol>
+      <details id="myself"><summary>I'd rather do it myself</summary>
+        <ol class="howto">
+          <li>Open <a href="https://tarteel.ai/export-data" target="_blank" rel="noreferrer">tarteel.ai/export-data</a> on this computer or your phone, and sign in.</li>
+          <li>Press <b>Request new export</b>. Leave only <b>Quran engagement</b> ticked, then press <b>Request export</b>.</li>
+          <li>Wait a few minutes and open the page again. When it says <b>Ready</b>, press <b>Download</b>.</li>
+          <li>Put the downloaded file here. If it is on your phone, send it to this computer first. No need to open or unzip it.</li>
+        </ol>
+        <label class="drop" id="drop"><input type="file" id="file" accept=".zip"><span id="drop-text"><b>Choose the file</b> or drop it here</span></label>
+      </details>
+    </div>
+  </section>
+
+  <section id="fix" class="page" hidden>
+    <div class="intro"><h2 class="big">What to fix</h2><p id="fix-lead"></p></div>
+    <div class="panel">
+      <div class="row"><a class="button primary" id="open-report" href="/what-to-fix" target="_blank">Open my page</a><button type="button" id="to-spots">Make Anki cards too</button></div>
+      <p class="hint" id="fix-hint"></p>
+    </div>
+  </section>
+
+  <section id="spots" class="page" hidden>
+    <div class="intro"><h2 class="big">Pick spots for Anki cards</h2><p id="spots-lead"></p></div>
+    <div id="spot-list" class="list"></div>
+    <div class="dock" id="pick-bar"><span id="pick-count"></span><button type="button" class="primary" id="make">Make cards</button></div>
+  </section>
+
+  <section id="review" class="page" hidden>
+    <div class="intro"><h2 class="big">Review the cards</h2><p id="review-lead"></p></div>
+    <div class="tools" id="review-tools">
+      <span class="progress" id="progress"></span>
+      <button type="button" id="mode" aria-pressed="false"><kbd>f</kbd>One at a time</button>
+      <button type="button" id="undo" disabled><kbd>u</kbd>Undo</button>
+      <button type="button" id="show-keys"><kbd>?</kbd>Shortcuts</button>
+      <span class="langs">Notes in <button type="button" data-lang="ar">العربية</button><button type="button" data-lang="en">English</button></span>
+    </div>
+    <div class="panel" id="preparing" hidden>
+      <h2>Claude is checking the cards</h2>
+      <p>The first drafts are ready. Claude is now reading them against your mistakes, tidying the notes and checking the similar ayahs. This page updates by itself.</p>
+      <div class="row"><button type="button" id="show-drafts">Show the drafts now</button></div>
+      <p class="hint">Not using Claude, or nothing happens? The drafts are fine to use as they are.</p>
+    </div>
+    <div id="card-list" class="list"></div>
+    <details id="earlier" hidden><summary>Earlier cards</summary><div id="earlier-list" class="list"></div></details>
+    <div class="dock" id="send-bar"><span id="send-status"></span><button type="button" class="primary" id="send">Done</button></div>
+  </section>
+
+  <section id="anki" class="page" hidden>
+    <div class="intro"><h2 class="big">Put them in Anki</h2><p id="anki-lead"></p></div>
+    <div class="panel" id="anki-panel">
+      <div class="row"><a class="button primary" id="download" href="/weak-spots.apkg" download>Download the Anki file</a></div>
+      <h3>On this computer</h3>
+      <p>Open the file. Anki starts and asks to import it: press <b>Import</b>. No Anki yet? It is free at <a href="https://apps.ankiweb.net" target="_blank" rel="noreferrer">apps.ankiweb.net</a>.</p>
+      <h3>On your phone</h3>
+      <p>Send the file to your phone and open it with <b>AnkiDroid</b> (Android, free) or <b>AnkiMobile</b> (iPhone, paid). Or import it on the computer and press Sync in both.</p>
+      <h3>Later</h3>
+      <p>Come back in a week or two with fresh data. This file always holds every card you kept. Importing it again updates them and keeps your progress in Anki.</p>
+    </div>
+  </section>
+</main>
+<footer><button type="button" class="quiet" id="forget">Delete my data from this app</button><span id="forget-sure" hidden>This deletes your mistakes, cards, choices and the Tarteel sign-in from this computer. Cards already in Anki stay. <button type="button" id="forget-yes">Delete everything</button> <button type="button" id="forget-no">Cancel</button></span></footer>
+<dialog class="keys" aria-labelledby="keys-title">
+  <h2 id="keys-title">Keyboard shortcuts</h2>
+  <dl>
+    <dt><kbd>s</kbd></dt><dd>Show or hide the answer</dd>
+    <dt><kbd>1</kbd></dt><dd>Keep</dd><dt><kbd>2</kbd></dt><dd>Fix</dd><dt><kbd>3</kbd></dt><dd>Drop, not worth it</dd><dt><kbd>4</kbd></dt><dd>Drop, I know it</dd><dt><kbd>c</kbd></dt><dd>Comment</dd><dt><kbd>u</kbd></dt><dd>Undo</dd>
+    <dt><kbd>j</kbd> <kbd>k</kbd></dt><dd>Next, previous</dd><dt><kbd>f</kbd></dt><dd>One at a time</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Leave the comment</dd><dt><kbd>&#8984;/Ctrl</kbd> <kbd>Enter</kbd></dt><dd>Finish the comment and go on</dd>
+  </dl>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

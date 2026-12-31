@@ -1,0 +1,132 @@
+// Finds the wordings that get mixed up, and shows how they went in each of the last three months. People change, so older mistakes are ignored.
+// Used by report.ts.
+import { AYAHS, INDEX, WORDS, skeleton } from './quran.ts';
+import { findPhrase, findSimilar, type Match } from './similar.ts';
+import type { Imported, Mistake } from './store.ts';
+
+const DAY = 86_400_000;
+const MONTH_DAYS = 30, MONTHS = 3, WINDOW_DAYS = MONTH_DAYS * MONTHS;
+/** Fewer sessions than this may be a slip fixed on the spot, or Tarteel mishearing. */
+const MIN_SESSIONS = 3;
+/** A mistake this many words from the marked ones still belongs to them: Tarteel often marks a neighbour. */
+const NEAR = 3;
+/** The word did not come: they looked, or went past it. */
+const STUCK = ['PEEKED_WORDS', 'MISSED_WORDS'];
+/** A surah is compared only with enough recitations of enough shared ayahs in each month. */
+const MIN_AYAHS = 20, MIN_VISITS = 40;
+
+export interface Visit { session: string; at: number }
+export interface Dot { at: number; isWrong: boolean }
+/** `months`: oldest first; `recent` is the last of them and `before` the others. */
+export interface History { months: Dot[][]; before: Dot[]; recent: Dot[] }
+export interface Data { now: number; visits: Map<string, Visit[]>; mistakes: Map<string, Mistake[]> }
+
+const ayahOf = (ref: string) => ref.split(':').slice(0, 2).join(':');
+const push = <T>(map: Map<string, T[]>, key: string, value: T) => { (map.get(key) ?? map.set(key, []).get(key)!).push(value); };
+
+/** Who recited what in the last 90 days, and what went wrong, by ayah. A visit is one ayah in one session that Tarteel checked. */
+export function prepare(imported: Imported, inScope: (ayah: string) => boolean = () => true): Data {
+  const now = imported.sessions.reduce((max, s) => Math.max(max, s.at), 0);
+  const visits = new Map<string, Visit[]>(), mistakes = new Map<string, Mistake[]>();
+  for (const s of imported.sessions) if (now - s.at < WINDOW_DAYS * DAY) for (const a of new Set(s.ayahs)) if (AYAHS[a - 1] && inScope(AYAHS[a - 1])) push(visits, AYAHS[a - 1], { session: s.id, at: s.at });
+  for (const list of visits.values()) list.sort((a, b) => a.at - b.at);
+  for (const m of imported.mistakes) if (now - m.at < WINDOW_DAYS * DAY) for (const a of new Set(m.refs.map(ayahOf))) if (inScope(a)) push(mistakes, a, m);
+  return { now, visits, mistakes };
+}
+export const wrong = (dots: Dot[]) => dots.filter((x) => x.isWrong).length;
+
+function split(d: Data, ayah: string, sessions: ReadonlySet<string>): History {
+  const dots = (d.visits.get(ayah) ?? []).map((v) => ({ at: v.at, isWrong: sessions.has(v.session) }));
+  const months = Array.from({ length: MONTHS }, (_, n) => dots.filter((x) => MONTHS - 1 - Math.floor((d.now - x.at) / (MONTH_DAYS * DAY)) === n));
+  return { months, before: months.slice(0, -1).flat(), recent: months.at(-1)! };
+}
+/** Each recitation of the ayah: was one of the `said` words heard near the `weak` words? With nothing in `said`: did they peek at or skip one of the `weak` words? */
+export function history(d: Data, ayah: string, said: string[], weak: string[]): History {
+  const phrases = said.map((s) => ` ${skeleton(s)} `), at = weak.map((r) => INDEX.get(r)!);
+  const hits = (d.mistakes.get(ayah) ?? []).filter((m) => (!said.length ? STUCK.includes(m.kind) && m.refs.some((r) => weak.includes(r)) : phrases.some((p) => ` ${skeleton(m.said)} `.includes(p))
+    && m.refs.some((r) => at.some((i) => Math.abs(i - INDEX.get(r)!) <= NEAR))));
+  return split(d, ayah, new Set(hits.map((m) => m.session)));
+}
+
+export type Trend = 'always' | 'right' | 'still' | 'worse' | 'better' | 'same';
+/** One word for the change; still wrong more often than not is never "better", and with fewer than 3 recitations last month there is no trend to speak of, only a run of right ones. */
+export function trend(h: History): { trend: Trend; lastRight: number } {
+  const all = [...h.before, ...h.recent], lastWrong = all.findLastIndex((x) => x.isWrong), lastRight = all.length - 1 - lastWrong;
+  const change = wrong(h.recent) / (h.recent.length || 1) - wrong(h.before) / (h.before.length || 1);
+  const name: Trend = all.length >= 3 && all.every((x) => x.isWrong) ? 'always' : lastRight >= (h.recent.length < 3 ? 3 : 5) ? 'right'
+    : h.recent.length < 3 || !h.before.length ? 'still' : change >= 0.2 ? 'worse' : change <= -0.2 ? (wrong(h.recent) / h.recent.length > 0.5 ? 'still' : 'better') : 'same';
+  return { trend: name, lastRight };
+}
+
+export interface Rate { surah: number; ayahs: number; months: number[] }
+/** How far the last month is from the average of the months before it, in points. */
+export const change = ({ months }: Rate) => months.at(-1)! - months.slice(0, -1).reduce((a, b) => a + b, 0) / (months.length - 1);
+/** Share of ayahs with any mistake, month by month, on ayahs recited in all three only, so a harder month does not look like getting worse. */
+export function compare(d: Data): { all: Rate | null; surahs: Rate[] } {
+  const rows: { surah: number; months: Dot[][] }[] = [];
+  for (const [ayah, visits] of d.visits) {
+    const bad = new Set((d.mistakes.get(ayah) ?? []).map((m) => m.session)), h = split(d, ayah, bad);
+    if (visits.length && h.months.every((m) => m.length)) rows.push({ surah: Number(ayah.split(':')[0]), months: h.months });
+  }
+  const rate = (surah: number, list: typeof rows): Rate | null => {
+    const each = Array.from({ length: MONTHS }, (_, k) => list.map((x) => x.months[k])), mean = (l: Dot[][]) => Math.round((100 * l.reduce((n, m) => n + wrong(m) / m.length, 0)) / l.length);
+    return list.length < MIN_AYAHS || each.some((l) => l.flat().length < MIN_VISITS) ? null : { surah, ayahs: list.length, months: each.map(mean) };
+  };
+  const surahs = [...new Set(rows.map((x) => x.surah))].map((s) => rate(s, rows.filter((x) => x.surah === s))).filter((x) => x !== null);
+  return { all: rate(0, rows), surahs: surahs.sort((a, b) => change(a) - change(b)) };
+}
+
+export interface Heard { text: string; kinds: Record<string, number>; sessions: number; similar: Match[] }
+export interface Mixup { ayah: string; ref: string; heard: Heard[]; history: History; score: number }
+
+/** The recent part counts double; the added recitations keep 2 of 2 from beating 9 of 10. */
+const score = (h: History, r: number, b: number) => (r * 2 + b) * ((r * 2 + b) / (h.recent.length * 2 + h.before.length + 2));
+
+/** Places where a real Quran word was said instead of the right one, or jumped to, in several sessions. Most pressing first. */
+export function findMixups(d: Data, min = MIN_SESSIONS): Mixup[] {
+  const out: Mixup[] = [];
+  for (const [ayah, list] of d.mistakes) {
+    const recited = new Set(d.visits.get(ayah)?.map((v) => v.session));
+    const byPlace = new Map<string, { at: number; text: string; kinds: Record<string, number>; ids: Set<string> }>();
+    for (const m of list) {
+      const said = skeleton(m.said), ref = m.refs.find((r) => ayahOf(r) === ayah)!, at = INDEX.get(ref)!;
+      // Words that are nowhere in the Quran are Tarteel mishearing; the right word with other vowels is not a mix-up.
+      if (!['INCORRECT_WORDS', 'EXTRA_WORDS', 'MISSED_WORDS'].includes(m.kind) || !said || !recited.has(m.session)) continue;
+      if (m.kind === 'INCORRECT_WORDS' && said === m.refs.map((r) => skeleton(WORDS[INDEX.get(r)!].modern)).join(' ')) continue;
+      const key = `${ref}|${said}`, p = byPlace.get(key) ?? byPlace.set(key, { at, text: m.said, kinds: {}, ids: new Set() }).get(key)!;
+      p.kinds[m.kind] = (p.kinds[m.kind] ?? 0) + 1;
+      p.ids.add(m.session);
+    }
+    const left = [...byPlace.values()].filter((p) => p.ids.size >= min && findPhrase(p.text).length).sort((a, b) => b.ids.size - a.ids.size);
+    while (left.length) {
+      const seed = left[0], group = left.filter((p) => Math.abs(p.at - seed.at) <= NEAR);
+      for (const p of group) left.splice(left.indexOf(p), 1);
+      const h = split(d, ayah, new Set(group.flatMap((p) => [...p.ids]))), [r, b] = [wrong(h.recent), wrong(h.before)];
+      out.push({
+        ayah, ref: WORDS[seed.at].ref, history: h,
+        score: score(h, r, b),
+        heard: group.map((p) => ({ text: p.text, kinds: p.kinds, sessions: p.ids.size, similar: p.kinds.MISSED_WORDS ? [] : findSimilar(p.at, p.text, p.ids.size) })),
+      });
+    }
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+/** Words they peeked at or skipped in several sessions, away from the mix-ups already found: nothing there points to another ayah. */
+export function findStuck(d: Data, mixups: Mixup[], min = MIN_SESSIONS): Mixup[] {
+  const out: Mixup[] = [];
+  for (const [ayah, list] of d.mistakes) {
+    const recited = new Set(d.visits.get(ayah)?.map((v) => v.session)), taken = mixups.filter((m) => m.ayah === ayah).map((m) => INDEX.get(m.ref)!);
+    const byWord = new Map<number, Set<string>>();
+    for (const m of list) if (STUCK.includes(m.kind) && recited.has(m.session)) for (const r of m.refs) if (ayahOf(r) === ayah) (byWord.get(INDEX.get(r)!) ?? byWord.set(INDEX.get(r)!, new Set()).get(INDEX.get(r)!)!).add(m.session);
+    const words = [...byWord].filter(([i, ids]) => ids.size >= min && !taken.some((t) => Math.abs(t - i) <= NEAR)).sort((a, b) => b[1].size - a[1].size);
+    while (words.length) {
+      const [at, ids] = words.shift()!, h = split(d, ayah, ids), [r, b] = [wrong(h.recent), wrong(h.before)];
+      for (let k = words.length - 1; k >= 0; k--) if (Math.abs(words[k][0] - at) <= NEAR) words.splice(k, 1);
+      out.push({ ayah, ref: WORDS[at].ref, history: h, heard: [], score: score(h, r, b) });
+    }
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+/** Went wrong before and hardly does now: worth a word of encouragement, not work. */
+export const isNearlyFixed = (h: History) => wrong(h.before) + wrong(h.recent) >= 3 && h.recent.length >= 5
+  && (trend(h).trend === 'right' || (trend(h).trend === 'better' && wrong(h.recent) / h.recent.length <= 0.25));

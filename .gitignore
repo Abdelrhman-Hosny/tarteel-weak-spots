@@ -1,0 +1,4 @@
+node_modules/
+# Everything personal lives here: your Tarteel data, picks, cards and browser sign-in.
+data/
+.DS_Store

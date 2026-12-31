@@ -1,0 +1,181 @@
+// Card specs (data/cards.json) and how they become a front and a back. A spec names words; the ayah text is filled in from quran/.
+// Run: node engine/cards.ts draft            draft a card for every pick that has none yet
+//      node engine/cards.ts show [id ...]    print cards with their evidence, so Claude can improve them
+//      node engine/cards.ts check            list problems in data/cards.json
+//      node engine/cards.ts ready            check, then show the cards on the review page
+//      node engine/cards.ts keep             check, then keep every undecided card without a review
+import { createHash } from 'node:crypto';
+import { analyze, printSpot, withSimilar, type WeakSpot } from './analyze.ts';
+import { INDEX, WORDS, arabicDigits, canStopAfter, indexOf, lineCount, surahName, textOf } from './quran.ts';
+import { loadCards, loadImported, loadState, saveCards, updateState, type CardSpec, type State } from './store.ts';
+
+type Lang = State['lang'];
+export const MAX_RECITED_LINES = 5;
+const MAX_BOLD = 4, MAX_RULES = 3, MAX_SIMILAR = 3;
+
+/** The word index to begin at: the natural pause closest to one line before `first`, never leaving the surah. */
+function startBefore(first: number, limit: number, ideal: number): number {
+  const surah = WORDS[first].surah;
+  let best = first, bestGap = Infinity;
+  for (let i = first; i >= 0 && WORDS[i].surah === surah; i--) {
+    const lines = lineCount(i, first) - lineCount(first, first);
+    if (lines > limit) break;
+    if (i !== 0 && WORDS[i - 1].surah === surah && !canStopAfter(i - 1)) continue;
+    if (Math.abs(lines - ideal) < bestGap) { best = i; bestGap = Math.abs(lines - ideal); }
+  }
+  if (bestGap < Infinity) return best;
+  // No pause nearby (a long ayah): begin about half a line back.
+  while (best > 0 && WORDS[best - 1].surah === surah && !WORDS[best - 1].isMarker && lineCount(best - 1, first) < 0.6) best--;
+  return best;
+}
+
+/** Which words to show and which to recite: about a line of cue, a run-up, the weak words, then on into the next ayah when it is near. */
+export function planSpan(first: number, last: number): { cue: [number, number] | null; recite: [number, number] } {
+  const surah = WORDS[first].surah, inSurah = (i: number) => i >= 0 && i < WORDS.length && WORDS[i].surah === surah;
+  const start = startBefore(first, 1.3, 0.7);
+  let ayahEnd = last;
+  while (!WORDS[ayahEnd].isMarker) ayahEnd++;
+  let end = ayahEnd;
+  if (lineCount(last, ayahEnd) > 1.6 || lineCount(start, ayahEnd) > MAX_RECITED_LINES) {
+    end = last;
+    for (let i = last; i < ayahEnd && lineCount(last, i) <= 1.4; i++) if (canStopAfter(i)) { end = i; if (lineCount(last, i) >= 0.5) break; }
+    if (end === last) while (end < ayahEnd && lineCount(last, end) < 0.8) end++;
+  } else if (inSurah(ayahEnd + 1)) {
+    // Into the next ayah: a few words are enough to prove the join.
+    let to = ayahEnd + 1;
+    while (inSurah(to + 1) && !WORDS[to].isMarker && lineCount(ayahEnd + 1, to) < 0.6 && !(canStopAfter(to) && to - ayahEnd >= 3)) to++;
+    if (inSurah(to + 1) && WORDS[to + 1].isMarker) to++;
+    if (lineCount(start, to) <= MAX_RECITED_LINES + 0.3) end = to;
+  }
+  const cue: [number, number] | null = inSurah(start - 1) ? [startBefore(start - 1, 1.3, 0.8), start - 1] : null;
+  return { cue, recite: [start, end] };
+}
+
+export function draftCard(spot: WeakSpot, id: string, batch: number, lang: Lang): CardSpec {
+  const top = spot.words.toSorted((a, b) => b.score - a.score), weak = top.filter((w) => w.score >= top[0].score * 0.35).slice(0, MAX_BOLD);
+  const at = weak.map((w) => indexOf(w.ref)).sort((a, b) => a - b);
+  const { cue, recite } = planSpan(at[0], at.at(-1)!);
+  const seen = new Set<string>(), similar: CardSpec['similar'] = [];
+  const rules = weak.slice(0, MAX_RULES).toSorted((a, b) => indexOf(a.ref) - indexOf(b.ref)).map((w) => {
+    const [, ayah] = w.ref.split(':'), said = w.said.find((s) => s.sessions >= 2);
+    if (lang === 'ar') {
+      const times = (n: number) => `${arabicDigits(n)} ${n >= 3 && n <= 10 ? 'جلسات' : 'جلسة'}`;
+      const parts = [said && `لا: ${said.text}`, w.peeks >= 2 ? `نظرت إليها في ${w.peeks === 2 ? 'جلستين' : times(w.peeks)}` : `أخطأت فيها في ${times(w.sessions)}`].filter(Boolean);
+      return `${arabicDigits(ayah)}: {${w.ref}}، ${parts.join('، ')}`;
+    }
+    return `Ayah ${ayah}: {${w.ref}}${said ? `, not ${said.text}` : ''} (${w.peeks >= 2 ? `peeked in ${w.peeks} sessions` : `missed in ${w.sessions} sessions`})`;
+  });
+  for (const w of weak) for (const s of w.said) {
+    if (similar.length >= MAX_SIMILAR || !s.similar.length || s.similar.length > 3) continue;
+    const m = s.similar[0];
+    if (seen.has(m.from)) continue;
+    seen.add(m.from);
+    similar.push({ from: m.from, to: m.to, note: lang === 'ar' ? `قلتَ: ${s.text}، وهي في:` : `You said ${s.text}, which belongs to:` });
+  }
+  const refs = ([a, b]: [number, number]): [string, string] => [WORDS[a].ref, WORDS[b].ref];
+  return { id, batch, createdAt: new Date().toISOString(), spot: spot.id, lang, cue: cue && refs(cue), recite: refs(recite), weak: weak.map((w) => w.ref), rules, similar };
+}
+
+const PLACE = /\{(\d+:\d+:\d+)(?:-(\d+))?\}/g;
+const cite = (from: string, to: string, lang: Lang) => {
+  const w = WORDS[indexOf(from)], n = lang === 'ar' ? arabicDigits(w.ayah) : w.ayah;
+  return `﴿${textOf(indexOf(from), indexOf(to)).replace(/ ?﴿[٠-٩]+﴾ ?/g, ' ۝ ').trim()}﴾ [${surahName(w.surah, lang)}: ${n}]`;
+};
+
+export interface Rendered { front: string; answer: string; back: string; more: string }
+/** Plain text with **bold**; html() turns it into what the page and Anki show. */
+export function render(card: CardSpec): Rendered {
+  const { lang } = card;
+  const start = indexOf(card.recite[0]), end = indexOf(card.recite[1]), last = WORDS[end];
+  const name = surahName(last.surah, lang), n = lang === 'ar' ? arabicDigits(last.ayah) : last.ayah;
+  const isWhole = last.isMarker, isOpening = !isWhole && WORDS[start].ayah !== last.ayah;
+  const title = lang === 'ar'
+    ? `سورة ${name}: أكمل إلى ${isWhole ? 'آخر' : isOpening ? 'أول' : 'وسط'} الآية ${n}`
+    : `Surah ${name}: continue to the ${isWhole ? 'end' : isOpening ? 'start' : 'middle'} of ayah ${n}`;
+  const cue = card.cue ? `${textOf(indexOf(card.cue[0]), indexOf(card.cue[1]))} ...` : lang === 'ar' ? 'من أول السورة ...' : 'From the start of the surah ...';
+  const rules = card.rules.map((r) => r.replace(PLACE, (_, from: string, to?: string) => {
+    const a = indexOf(from), b = to ? indexOf(from.replace(/\d+$/, to)) : a;
+    return `**${textOf(a, b).replace(/ ?[\u06D6-\u06DC]+$/, '')}**`;
+  }));
+  const more = card.similar.flatMap((s) => [...(s.note ? [s.note] : []), cite(s.from, s.to, lang)]);
+  return { front: `${title}\n\n${cue}`, answer: textOf(start, end, new Set(card.weak)), back: rules.join('\n'), more: more.join('\n') };
+}
+const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export const html = (s: string) => escape(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n').map((line) => `<div dir="auto">${line || '&nbsp;'}</div>`).join('');
+
+/** Changes when the text the person approved changes. */
+export const cardHash = (card: CardSpec) => createHash('sha1').update(JSON.stringify(render(card))).digest('hex').slice(0, 12);
+
+export function problems(card: CardSpec): string[] {
+  const out: string[] = [];
+  const place = (ref: string) => { if (!INDEX.has(ref)) out.push(`no such word: ${ref}`); return INDEX.get(ref); };
+  const a = place(card.recite[0]), b = place(card.recite[1]), c = card.cue && place(card.cue[0]), d = card.cue && place(card.cue[1]);
+  for (const s of card.similar) {
+    const from = place(s.from), to = place(s.to);
+    if (from !== undefined && to !== undefined && (to < from || lineCount(from, to) > 2)) out.push(`similar ${s.from} to ${s.to} is backwards or longer than 2 lines`);
+  }
+  for (const r of card.rules) {
+    for (const [, from, to] of r.matchAll(PLACE)) { place(from); if (to) place(from.replace(/\d+$/, to)); }
+    if (/[\u06D6-\u06ED\u0671]/.test(r.replace(PLACE, ''))) out.push('a rule has typed mushaf text; name the words as {surah:ayah:word} instead');
+  }
+  if (a === undefined || b === undefined) return out;
+  if (b < a || WORDS[a].surah !== WORDS[b].surah) out.push('recite runs backwards or leaves the surah');
+  else if (lineCount(a, b) > MAX_RECITED_LINES + 0.5) out.push(`recites ${lineCount(a, b).toFixed(1)} lines; the most is ${MAX_RECITED_LINES}`);
+  if (card.cue && (d !== a - 1 || c === undefined || c! > d!)) out.push('the cue must end right before the first recited word');
+  if (!card.weak.length) out.push('no weak word');
+  for (const w of card.weak) { const i = place(w); if (i !== undefined && (i < a || i > b)) out.push(`weak word ${w} is outside the recited part`); }
+  if (!card.rules.length || card.rules.length > 4) out.push('needs 1 to 4 rule lines');
+  return out;
+}
+
+export function currentSpots(): WeakSpot[] {
+  const imported = loadImported();
+  return imported ? analyze(imported, loadCards(), loadState()) : [];
+}
+export function draftPicks(): CardSpec[] {
+  const state = loadState(), cards = loadCards(), spots = currentSpots();
+  const batch = Math.max(0, ...cards.map((c) => c.batch)) + 1;
+  let next = Math.max(0, ...cards.map((c) => Number(c.id.slice(1)))) + 1;
+  const isOpen = (spotId: string) => cards.some((c) => c.spot === spotId && !state.verdicts[c.id]);
+  const made = state.picks.filter((p) => !isOpen(p)).flatMap((p) => {
+    const spot = spots.find((s) => s.id === p);
+    return spot ? [draftCard(withSimilar(spot), `t${String(next++).padStart(4, '0')}`, batch, state.lang)] : [];
+  });
+  saveCards([...cards, ...made]);
+  return made;
+}
+
+/** Switches the language of new cards and of drafts still open. Notes that were written by hand stay as they are. */
+export function changeLang(lang: Lang) {
+  const state = updateState((s) => { s.lang = lang; }), spots = currentSpots();
+  saveCards(loadCards().map((c) => {
+    const spot = !state.verdicts[c.id] && c.lang !== lang && spots.find((s) => s.id === c.spot);
+    if (!spot) return c;
+    const redraft = (l: Lang) => draftCard(withSimilar(spot), c.id, c.batch, l), was = redraft(c.lang);
+    if (JSON.stringify([was.rules, was.similar]) !== JSON.stringify([c.rules, c.similar])) return c;
+    return { ...c, lang, rules: redraft(lang).rules, similar: redraft(lang).similar };
+  }));
+}
+
+if (import.meta.main) {
+  const [command, ...ids] = process.argv.slice(2), { verdicts } = loadState();
+  if (command === 'draft') console.log(`Drafted: ${draftPicks().map((c) => c.id).join(', ') || 'nothing new'}`);
+  else if (command === 'show') {
+    const spots = currentSpots();
+    for (const c of loadCards().filter((x) => (ids.length ? ids.includes(x.id) : verdicts[x.id]?.verdict !== 'keep' && verdicts[x.id]?.verdict !== 'drop'))) {
+      const r = render(c), spot = spots.find((s) => s.words.some((w) => c.weak.includes(w.ref))), v = verdicts[c.id];
+      console.log(`===== ${c.id} (recites ${lineCount(indexOf(c.recite[0]), indexOf(c.recite[1])).toFixed(1)} lines)${v ? `  verdict: ${v.verdict}${v.comment ? ` "${v.comment}"` : ''}` : ''}`);
+      console.log(`${r.front}\n[${r.answer}]\n--- back\n${r.back}\n--- more\n${r.more}\n--- evidence\n${spot ? printSpot(withSimilar(spot)) : 'none left'}\n`);
+    }
+  } else if (command === 'check' || command === 'ready' || command === 'keep') {
+    const bad = loadCards().flatMap((c) => problems(c).map((p) => `${c.id}: ${p}`));
+    if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
+    if (command === 'ready') updateState((s) => { s.areCardsReady = true; });
+    const undecided = command === 'keep' ? loadCards().filter((c) => !verdicts[c.id]) : [];
+    if (command === 'keep') updateState((s) => {
+      s.areCardsReady = true;
+      for (const c of undecided) s.verdicts[c.id] ??= { verdict: 'keep', hash: cardHash(c), at: new Date().toISOString() };
+    });
+    console.log(command === 'ready' ? 'The cards are on the review page.' : command === 'keep' ? `Kept without a review: ${undecided.map((c) => c.id).join(', ') || 'nothing new'}` : 'No problems.');
+  } else { console.error('Usage: node engine/cards.ts draft | show [id ...] | check | ready | keep'); process.exit(1); }
+}

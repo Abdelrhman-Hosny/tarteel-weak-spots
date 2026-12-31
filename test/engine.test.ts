@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { sampleZip } from './sample.ts';
+
+const { convert, importZip, ImportError, unzipFile } = await import('../engine/import.ts');
+const { currentSpots, changeLang, draftPicks, problems, render, planSpan, cardHash, html } = await import('../engine/cards.ts');
+const { withSimilar } = await import('../engine/analyze.ts');
+const { DATA_DIR, updateState, saveCards, loadCards } = await import('../engine/store.ts');
+const { WORDS, fromTarteel, indexOf, lineCount } = await import('../engine/quran.ts');
+const { buildApkg } = await import('../engine/apkg.ts');
+
+test('only sessions and mistakes are kept from the export', () => {
+  const imported = importZip(sampleZip());
+  assert.equal(imported.mistakes.length, 9);
+  assert.equal(imported.sessions.length, 5);
+  assert.ok(!readdirSync(DATA_DIR).some((f) => readFileSync(`${DATA_DIR}/${f}`, 'utf-8').includes('private')));
+});
+test('a wrong or broken file is refused with a readable message', () => {
+  for (const bad of [Buffer.from('hello'), Buffer.alloc(0), sampleZip().subarray(0, 300)]) assert.throws(() => importZip(bad), ImportError);
+});
+test('repeated mistakes make one spot; a single slip does not', () => {
+  importZip(sampleZip());
+  const spots = currentSpots();
+  assert.equal(spots.length, 1);
+  assert.deepEqual(spots[0].words.map((w) => [w.ref, w.sessions, w.peeks]), [['6:144:24', 5, 5], ['6:144:36', 3, 0]]);
+  assert.equal(spots[0].recited, 5);
+});
+test('a look-alike comes from the words that were said', () => {
+  const said = withSimilar(currentSpots()[0]).words[1].said[0];
+  assert.equal(said.similar[0].from, '6:119:24');
+});
+test('a drafted card is valid, and recites on past the weak words', () => {
+  updateState((s) => { s.picks = ['6:144:24']; s.lang = 'ar'; });
+  const [card] = draftPicks();
+  assert.deepEqual(problems(card), []);
+  assert.ok(indexOf(card.recite[0]) < indexOf('6:144:24') && indexOf(card.recite[1]) > indexOf('6:144:36'));
+  const r = render(card);
+  assert.match(r.front, /سورة الأنعام: أكمل إلى أول الآية ١٤٥/);
+  assert.ok(!r.front.includes('**') && r.answer.includes('**'));
+  assert.equal(draftPicks().length, 0, 'the same pick is not drafted twice');
+});
+test('every place in the Quran gives a span that fits on a card', () => {
+  for (let i = 0; i < WORDS.length; i += 7) {
+    if (WORDS[i].isMarker) continue;
+    const { cue, recite: [a, b] } = planSpan(i, i);
+    assert.ok(a <= i && b >= i && WORDS[a].surah === WORDS[b].surah && lineCount(a, b) <= 5.5, WORDS[i].ref);
+    if (cue) assert.ok(cue[1] === a - 1 && cue[0] <= cue[1] && WORDS[cue[0]].surah === WORDS[a].surah, WORDS[i].ref);
+    else assert.ok(a === 0 || WORDS[a - 1].surah !== WORDS[a].surah, WORDS[i].ref);
+  }
+});
+test('switching the language redoes drafts but not notes written by hand', () => {
+  const [card] = loadCards();
+  changeLang('en');
+  assert.match(render(loadCards()[0]).front + loadCards()[0].rules[0], /Surah .*Ayah 144/s);
+  saveCards([{ ...loadCards()[0], rules: ['mine {6:144:24}'] }]);
+  changeLang('ar');
+  assert.deepEqual([loadCards()[0].lang, loadCards()[0].rules], ['en', ['mine {6:144:24}']]);
+  saveCards([card]);
+});
+test('mistakes in a card spec are found', () => {
+  const card = loadCards()[0];
+  assert.ok(problems({ ...card, weak: ['6:1:1'] }).length);
+  assert.ok(problems({ ...card, weak: ['6:144:999'] }).length);
+  assert.ok(problems({ ...card, recite: ['6:144:1', '6:150:1'] }).length);
+  assert.ok(problems({ ...card, rules: ['{6:999:1}'] }).length);
+});
+test('the hash follows the text the person sees', () => {
+  const card = loadCards()[0];
+  assert.notEqual(cardHash(card), cardHash({ ...card, rules: ['x'] }));
+  assert.equal(cardHash(card), cardHash({ ...card, reply: 'done' }));
+});
+test('Tarteel word numbers point at the right mushaf word', () => {
+  assert.equal(fromTarteel(2, 21, 3), '2:21:2'); // يا أيها is two words there and one in the mushaf
+});
+test('notes cannot carry HTML', () => assert.equal(html('<img src=x>**a**'), '<div dir="auto">&lt;img src=x&gt;<b>a</b></div>'));
+test('the Anki file is a zip with a collection and the font', async () => {
+  const file = await buildApkg(loadCards());
+  assert.equal(unzipFile(file, 'collection.anki2')!.subarray(0, 15).toString(), 'SQLite format 3');
+  assert.deepEqual(JSON.parse(unzipFile(file, 'media')!.toString()), { 0: '_AmiriQuran.woff2' });
+  saveCards([]);
+});
+
+test('sessions Tarteel did not check do not count as reciting', () => {
+  const session = (session_id: string, session_type: string, recitation_mode: string) => ({ session_id, started_at: '2026-01-01T00:00:00Z', ayahs: [1], session_type, recitation_mode });
+  const { sessions } = convert([session('a', 'RECITE', 'DETECTION'), session('b', 'READ', 'DETECTION'), session('c', 'RECITE', 'FOLLOW_ALONG')], []);
+  assert.deepEqual(sessions.map((s) => s.ayahs.length), [1, 0, 0]);
+});

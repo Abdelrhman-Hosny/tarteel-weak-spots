@@ -1,0 +1,79 @@
+---
+name: start
+description: Shows someone what they keep getting wrong in their Tarteel recitation and how to fix it, as one page. Use for /start, and whenever they want to get their Tarteel data, see their mistakes or mutashabihat, have the page made or changed, or come back with newer data.
+---
+
+# What to fix, from Tarteel mistakes
+
+For one surah they are revising, use the `surah` skill.
+
+The result is one page: the mix-ups that keep coming back, how often, what they say instead, where those words belong, and a hint for telling the places apart. They fix it by reciting in Tarteel. Anki is an extra for those who want it. Keep messages short.
+
+## 1. Welcome
+First message, before any command, in your own words and in their language:
+- You can show them what they keep getting wrong and how to fix it.
+- For that you first need their mistakes from Tarteel. The data stays on this computer and is not shared with other people. What you read becomes part of this chat with Claude.
+- They will sign in to Tarteel themselves, in a window that opens. You never see the password.
+
+If `data/state.json` exists they have been here before: skip the welcome and carry on where they left off.
+
+## 2. Open the app
+- `node --version` must be 22.18 or newer. If it is missing or older, help them install it from nodejs.org.
+- `npm install` if `node_modules` is missing.
+- Run `node engine/server.ts` in the background. It opens http://localhost:4330/. If the port is busy, the app is probably open already.
+
+## 3. Get the data
+Tell them to press "Get it for me" on the page, or offer to do it: `node engine/get-export.ts`, in the background. Use one, not both. When it prints SIGN IN, tell them to sign in in the new window. Tarteel usually needs a few minutes.
+If it fails, say what it printed in plain words and point them to "I'd rather do it myself" on the page.
+Meanwhile run `node engine/wait.ts imported` in the background.
+
+## 4. Choose the mix-ups
+`node engine/report.ts find` lists what still goes wrong and what is nearly fixed. It covers the last three months, month by month; older mistakes are left out because people change.
+
+Pick up to 12, the first five being the ones to start with. Fewer is fine. Prefer:
+- what is still wrong most of the time, or got worse in the last month;
+- one confusion that shows up in several ayahs, above all two ayahs that swap words with each other, and ayahs that follow each other. Make those one mix-up with several places;
+- a mistake with a cause you can name. "Said" can be a mishearing, or belong to a neighbouring word: trust what repeats and makes sense.
+
+Then 3 to 6 nearly fixed ones, for encouragement.
+If `find` lists nothing, say so plainly, and offer Anki cards (the `cards` skill): those also cover words they had to peek at.
+
+## 5. Write the page
+For every mix-up, before you write:
+- `node engine/report.ts read 10:93-96` shows the ayahs with word numbers. Read the ayah and its neighbours.
+- `node engine/report.ts look "<words>"` lists every place with those words. Run it for the right words and for the words they say. **Every "only here", "always", "never" or count on the page must come from a `look`.**
+
+- `node engine/rules.ts 7:123/20:71 7:26/7:57 7:86` prints what is known about telling them apart. Give all your pairs in one call: the ayah that goes wrong, a slash, and the ayah their words come from; or one ayah alone. RULE lines are short memory rules, and usually the best start for a hint. REASON lines are why the wording differs, from the classical books. Neither is certain: many of the rules were written with AI, and they often cover another word in the ayah, so use only what settles this confusion and check it with `look`. If there is no internet or nothing fits, go on without it.
+
+Write `data/what-to-fix.json`:
+```json
+{ "lang": "en",
+  "mixups": [{
+    "title": "How Al-Ma'idah 103 ends",
+    "places": [{ "ayah": "5:103", "about": "…", "weak": ["5:103:20-21"], "said": ["<copied from find>"], "from": "9:8:16" }],
+    "hints": ["{5:103:19-21} comes only here. The {9:8:16} you say belongs to At-Tawbah 8."],
+    "similar": [{ "phrase": "9:8:15-16", "places": [{ "words": "9:8:13-16", "weak": ["9:8:16"], "about": "…" }] }],
+    "recite": ["5:101-104"] }],
+  "fixed": [{ "ayah": "6:155", "about": "…", "right": "6:155:7-8", "wrong": "5:35:12-13", "said": ["<copied from find>"] }] }
+```
+- **lang**: `en` or `ar`, the language they write to you in. All your text is in it. Mushaf words are always `{surah:ayah:word}` or `{surah:ayah:first-last}`, never typed.
+- **places**: the ayahs that go wrong. `weak` is the right wording, a few words. `said` is copied from `find`; list more than one only when they are the same mistake. `from` is where the words they say really are, because the page shows them from there. Optional: `note` replaces "You say …" when they skip or swap words ("You skip {7:123:2}"), and `words` is the part to show of an ayah longer than 32 words.
+- **about**: one short line on what is happening in the ayah, so the places can be told apart by their story: who speaks, to whom, what comes just before. Take it from the ayah and its neighbours. No tafsir, no rulings, nothing you are unsure of.
+- **hints**: 1 to 3 short lines that would have prevented the mistake. Best is a rule that settles it: the only place, the only exception, or a word in the same ayah that leads to the right one. Not advice such as "pay attention". Anything extra goes in `more`.
+- **quote** (optional, also on `fixed`): `{"text": "…", "source": "متشابهات القرآن، رائد الشهري", "url": "https://raed-alshehri.github.io/mutashabihat/#7"}`, the one Arabic sentence that settles this same confusion, with its Quran words as `{surah:ayah:word}`. A RULE is credited to that site as above, never to the book it says "see". A book is quoted only from the line "the author's words", with author, title and page. Check any count in it with `look`. Say the same thing in a hint in their language, so the page works without the quote. If they own a book they trust and send you its text, quote that instead. Never quote from memory, and never save whole pages of a book.
+- **similar**: always include real examples of the wording they say by mistake, closest first. Each shows as one line that opens to its `about` and the full ayah, so keep `words` to the shared words and the few that differ. Every group is one wording: its `phrase` (`"phrase": "42:52:2-3"`) is the words the places share, and the page says how many places have them. Make a group for the wording they say, and one for each wording a hint counts or calls the only one or an exception, unless it comes in one place only. A rule about one surah still gets the places in other surahs listed. In 5 places or fewer, show every one in mushaf order, including the ayah they get wrong, so the whole set is in one list ("… comes in only 2 places": Yunus 95 and Al-Jumu'ah 5). In more than 5, give only the 2 or 3 closest: the page lists the rest by surah and ayah, or gives only the count when there are too many to list. A heading such as "The other place" is never enough. Use `heading` for what helps ("The closest to 94 is Yusuf 3."), not for the count. Matching ignores vowel marks, so read the `look` list first; if it mixes different words, choose a longer phrase. Leave out ayahs that merely resemble it.
+- **recite**: the ayah with one or two around it, starting an ayah earlier. When two places are confused, both.
+
+`node engine/report.ts build` checks the notes and writes the page. Fix what it reports and run it again. It adds the counts, dots, percentages and full ayahs by itself: do not write numbers about their recitation into the notes.
+
+Before you show it, open http://localhost:4330/what-to-fix yourself if you have a browser, and read it as they would.
+
+## 6. Show it
+Tell them the page is ready at http://localhost:4330/what-to-fix (also saved as `data/what-to-fix.html`), and in two or three sentences what stands out: what got better, and which one to start with. Say that you wrote the hints and the lines about the ayahs, so they should tell you if one reads wrong. When a trend rests on a handful of recitations, call it a sign and not a fact.
+
+Keep the balance when they ask for changes: enough numbers to make them want to fix it, and always a way to fix it. The page is not a dashboard, and not a place to practise.
+
+Suggest coming back in three or four weeks with newer data. Then do sections 3 to 5 again: write the notes afresh from the new `find`, reusing hints that still apply, and tell them which mix-ups are gone.
+
+## 7. Anki, if they want it
+Use the `cards` skill.

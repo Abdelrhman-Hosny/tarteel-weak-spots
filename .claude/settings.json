@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node --version)",
+      "Bash(npm install)",
+      "Bash(node engine/server.ts)",
+      "Bash(node engine/get-export.ts)",
+      "Bash(node engine/wait.ts:*)",
+      "Bash(node engine/analyze.ts:*)",
+      "Bash(node engine/cards.ts:*)",
+      "Edit(data/cards.json)",
+      "Bash(node engine/report.ts:*)",
+      "Bash(node engine/rules.ts:*)",
+      "Edit(data/what-to-fix.json)",
+      "Edit(data/surah-*.json)"
+    ]
+  }
+}
