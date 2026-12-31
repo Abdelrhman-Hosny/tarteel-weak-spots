@@ -1,7 +1,7 @@
 // Finds the wordings that get mixed up, and shows how they went in each of the last three months. People change, so older mistakes are ignored,
 // except to say what used to go wrong and is right now (solved).
 // Used by report.ts.
-import { AYAHS, INDEX, WORDS, skeleton } from './quran.ts';
+import { AYAHS, INDEX, WORDS, lineCount, skeleton } from './quran.ts';
 import { findPhrase, findSimilar, type Match } from './similar.ts';
 import type { Imported, Mistake } from './store.ts';
 
@@ -114,7 +114,8 @@ export function findMixups(d: Data, min = MIN_SESSIONS): Mixup[] {
 }
 /** Ayahs in a row that each go wrong at least half the time. `ayahs`: how each one went; `months`: all of them together. */
 export interface Passage { range: string; ayahs: { ayah: string; dots: Dot[] }[]; months: Dot[][]; score: number }
-const MIN_ROW = 3, MAX_ROW = 10, WEAK_RATE = 0.5, STILL_WEAK = 0.4;
+/** A passage is about half a mushaf page at most: more is too much to fix in one go. */
+const MIN_ROW = 3, MAX_LINES = 7.5, WEAK_RATE = 0.5, STILL_WEAK = 0.4;
 /** Weak passages, the longest and weakest first. A row of weak ayahs is one problem, and is best revised as one piece. */
 export function findPassages(d: Data, min = MIN_SESSIONS): Passage[] {
   const rows: { ayah: string; h: History; score: number }[][] = [];
@@ -126,12 +127,14 @@ export function findPassages(d: Data, min = MIN_SESSIONS): Passage[] {
     rows.at(-1)!.push({ ayah, h, score: score(h, wrong(h.recent), wrong(h.before)) });
     before = i;
   });
+  const lines = (from: string, to: string) => { let end = INDEX.get(`${to}:1`)!; while (!WORDS[end].isMarker) end++; return lineCount(INDEX.get(`${from}:1`)!, end); };
   const total = (row: typeof rows[number]) => row.reduce((n, x) => n + x.score, 0);
   return rows.filter((row) => row.length >= MIN_ROW).map((row) => {
-    // Of a very long row, the weakest part: more than this is too much for one sitting.
-    const parts = Array.from({ length: Math.max(1, row.length - MAX_ROW + 1) }, (_, k) => row.slice(k, k + MAX_ROW)), part = parts.sort((a, b) => total(b) - total(a))[0];
+    // Of a longer row, the weakest part that is short enough.
+    const parts = row.flatMap((_, a) => row.slice(a + 1).map((_, b) => row.slice(a, a + b + 2))).filter((x) => lines(x[0].ayah, x.at(-1)!.ayah) <= MAX_LINES), part = parts.sort((a, b) => total(b) - total(a))[0];
+    if (!part) return null; // ayahs so long that not even two fit: the mix-ups cover them
     return { range: `${part[0].ayah}-${part.at(-1)!.ayah.split(':')[1]}`, ayahs: part.map((x) => ({ ayah: x.ayah, dots: x.h.dots })), months: Array.from({ length: MONTHS }, (_, n) => part.flatMap((x) => x.h.months[n])), score: total(part) };
-  }).filter((p) => !p.months.at(-1)!.length || wrong(p.months.at(-1)!) / p.months.at(-1)!.length >= STILL_WEAK).sort((a, b) => b.score - a.score);
+  }).filter((p) => p !== null).filter((p) => !p.months.at(-1)!.length || wrong(p.months.at(-1)!) / p.months.at(-1)!.length >= STILL_WEAK).sort((a, b) => b.score - a.score);
 }
 /** Words that went wrong in several sessions, to mark them in a passage. */
 export function weakRefs(d: Data, ayah: string, min = MIN_SESSIONS): string[] {

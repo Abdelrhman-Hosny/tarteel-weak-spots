@@ -26,7 +26,7 @@ export interface FixedNote { ayah: string; about: string; right: string; wrong?:
 export interface PassageNote { ayahs: string; about: string; hints: string[] }
 export interface Notes { lang: 'ar' | 'en'; passages?: PassageNote[]; /** a page for one section, such as "7", "2:142-252" or "juz 30" */ section?: string; mixups: MixupNote[]; fixed: FixedNote[] }
 
-const FIRST = 5, MAX_MIXUPS = 12, MAX_HINTS = 3, LONG_AYAH = 32, MAX_RECITE = 12, MAX_EXAMPLES = 5, MAX_PHRASE_EXAMPLES = 3, MAX_REFS = 20, MAX_QUOTE = 220, ENOUGH = 8, MAX_SOLVED = 5, MAX_PAST_DOTS = 20, MAX_PASSAGES = 3, MAX_WORST = 3;
+const FIRST = 5, MAX_MIXUPS = 12, MAX_HINTS = 3, LONG_AYAH = 32, MAX_RECITE = 12, MAX_EXAMPLES = 5, MAX_PHRASE_EXAMPLES = 3, MAX_REFS = 20, MAX_QUOTE = 220, ENOUGH = 8, MAX_SOLVED = 5, MAX_PAST_DOTS = 20, MAX_PASSAGES = 2, MAX_WORST = 3;
 
 /** "10:94:5-6" as word indexes. */
 function range(text: string): [number, number] {

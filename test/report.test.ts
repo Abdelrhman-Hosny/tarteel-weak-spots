@@ -179,28 +179,33 @@ test('what used to go wrong and is right now is found, however old, and drawn on
   assert.match(render(n, all(good)), /You now get one thing right that you used to get wrong.*went wrong at these words 3 of 4 times.*right all 5 times/s);
 });
 
-/** Ten sessions over 6:138 to 6:146. `bad`: which ayahs went wrong, and in how many of the sessions. */
-function recited(bad: Record<number, number>, latest = 0) {
-  const ayahs = Array.from({ length: 9 }, (_, i) => 138 + i), days = Array.from({ length: 10 }, (_, n) => n * 8 + latest);
-  const sessions = days.map((d, n) => ({ session_id: `p${n}`, started_at: new Date(NOW - d * DAY).toISOString(), ayahs: ayahs.map((a) => id(`6:${a}`)), session_type: 'RECITE', recitation_mode: 'DETECTION' }));
-  const mistakes = Object.entries(bad).flatMap(([a, times]) => Array.from({ length: times }, (_, n) => ({ session_id: `p${n}`, mistake_type: 'PEEKED_WORDS', positions: [{ surah_number: 6, ayah_number: Number(a), word_number: 2 }], expected: '', received: '', created: '' })));
+/** Ten sessions over ayahs 138 to 146 of a surah. `bad`: which ayahs went wrong, and in how many of the sessions. */
+function recited(bad: Record<number, number>, surah = 37) {
+  const ayahs = Array.from({ length: 9 }, (_, i) => 138 + i), days = Array.from({ length: 10 }, (_, n) => n * 8);
+  const sessions = days.map((d, n) => ({ session_id: `p${n}`, started_at: new Date(NOW - d * DAY).toISOString(), ayahs: ayahs.map((a) => id(`${surah}:${a}`)), session_type: 'RECITE', recitation_mode: 'DETECTION' }));
+  const mistakes = Object.entries(bad).flatMap(([a, times]) => Array.from({ length: times }, (_, n) => ({ session_id: `p${n}`, mistake_type: 'PEEKED_WORDS', positions: [{ surah_number: surah, ayah_number: Number(a), word_number: 2 }], expected: '', received: '', created: '' })));
   return prepare(convert(sessions, mistakes));
 }
 test('weak ayahs in a row are one passage', () => {
   const ranges = (bad: Record<number, number>) => findPassages(recited(bad)).map((p) => p.range);
-  assert.deepEqual(ranges({ 139: 6, 140: 5, 141: 8 }), ['6:139-141']);
+  assert.deepEqual(ranges({ 139: 6, 140: 5, 141: 8 }), ['37:139-141']);
   assert.deepEqual(ranges({ 139: 6, 140: 4, 141: 8, 142: 8 }), [], 'one good ayah in between breaks the row');
-  assert.deepEqual(ranges({ 138: 5, 139: 5, 140: 5, 142: 9, 143: 9, 144: 9 }), ['6:142-144', '6:138-140'], 'the weakest comes first');
+  assert.deepEqual(ranges({ 138: 5, 139: 5, 140: 5, 142: 9, 143: 9, 144: 9 }), ['37:142-144', '37:138-140'], 'the weakest comes first');
+});
+test('a long row is cut to its weakest half page', () => {
+  const all = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [138 + i, 138 + i === 144 ? 10 : 7])), [p, ...rest] = findPassages(recited(all, 6));
+  assert.equal(rest.length, 0);
+  assert.ok(p.ayahs.length >= 2 && p.ayahs.length <= 4, p.range);
 });
 test('a passage that goes right by now is not listed', () => {
   const d = recited({ 139: 10, 140: 10, 141: 10 });
-  for (const a of ['6:139', '6:140', '6:141']) d.mistakes.set(a, d.mistakes.get(a)!.filter((m) => NOW - m.at > 30 * DAY));
+  for (const a of ['37:139', '37:140', '37:141']) d.mistakes.set(a, d.mistakes.get(a)!.filter((m) => NOW - m.at > 30 * DAY));
   assert.deepEqual(findPassages(d), []);
 });
 test('a passage is on the page, before the mix-ups', () => {
-  const d = recited({ 139: 6, 140: 5, 141: 8 }), n: Notes = { ...notes(), passages: [{ ayahs: '6:139-141', about: 'Made-up rules.', hints: ['139 starts with {6:139:1-2}.'] }] };
+  const d = recited({ 139: 6, 140: 5, 141: 8 }), n: Notes = { ...notes(), passages: [{ ayahs: '37:139-141', about: 'Made-up rules.', hints: ['139 starts with {37:139:1-2}.'] }] };
   assert.deepEqual(problems(n, d).filter((p) => p.startsWith('passage')), []);
-  assert.match(problems({ ...n, passages: [{ ...n.passages![0], ayahs: '6:138-141' }] }, d).join(), /not one that "find" lists/);
+  assert.match(problems({ ...n, passages: [{ ...n.passages![0], ayahs: '37:138-141' }] }, d).join(), /not one that "find" lists/);
   for (const lang of ['en', 'ar'] as const) {
     const page = render({ ...n, lang }, d).replace(/<style>.*<\/style>/s, '');
     assert.ok(!/undefined|NaN|\{\d|\*\*/.test(page));
