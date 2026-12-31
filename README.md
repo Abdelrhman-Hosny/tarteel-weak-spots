@@ -33,11 +33,11 @@ These are one person's real results, shared with permission.
 
 <a href="https://abdelrhman-hosny.github.io/tarteel-weak-spots/al-jathiyah.html"><img src="docs/mix-up.png" width="640" alt="One mix-up in Al-Jathiyah 22: three months of dots, the ayah with the weak word marked, what was said instead, and a hint"></a>
 
-**Anki cards**: review them first if you like, then they are added to Anki
+**Anki cards**: review them first if you like, then they are added to Anki. Your mistake, the similar places and the meaning stay closed until you open them. Cards come in English or Arabic
 
-<img src="docs/anki-review.png" width="640" alt="Reviewing a card for Al-An'am 114, with the answer, a hint, the similar ayah, and buttons to keep, fix, drop or comment">
+<img src="docs/anki-review.png" width="640" alt="Reviewing a card for Al-An'am 131: the end of the ayah before, the answer, hints, what was said wrong, the closest similar places, and buttons to keep, fix, drop or comment">
 
-<img src="docs/anki-card.png" width="360" alt="The same card in Anki, with the answer showing">
+<img src="docs/anki-card.png" width="360" alt="The same card in Anki, with the answer showing and the other parts closed">
 
 ## Start
 
