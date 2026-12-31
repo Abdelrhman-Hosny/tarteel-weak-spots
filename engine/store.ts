@@ -29,6 +29,8 @@ export interface CardSpec {
   /** [first, last] word to recite */
   recite: [string, string];
   weak: string[];
+  /** Only when the person asked for this longer card */
+  isLong?: boolean;
   /** What goes wrong, in the closed "My mistake" part of the back. `right`: the right words, 6:121:17 or 6:121:17-19. `said`: what they say instead, copied from the
    * evidence or named as {surah:ayah:word}; left out when they get stuck there or skip it. */
   mistakes?: { right: string; said?: string }[];

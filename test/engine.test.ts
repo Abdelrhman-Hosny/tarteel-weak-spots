@@ -124,6 +124,9 @@ test('what goes wrong is only in the closed part of a card', () => {
   const wide = { ...card, recite: ['6:131:1', '6:133:4'] as [string, string] };
   assert.match(problems({ ...wide, weak: ['6:131:2', '6:132:7', '6:133:1'] }).join(), /more than 2 ayahs/);
   assert.match(problems({ ...wide, mistakes: [{ right: '6:131:10', said: '{11:117:8}' }, { right: '6:132:7', said: '{11:117:8}' }] }).join(), /its own card/);
+  const each = { ...card, recite: ['6:138:1', '6:140:4'] as [string, string], weak: ['6:138:26', '6:139:19'], mistakes: [{ right: '6:138:26', said: '{6:139:19}' }, { right: '6:139:2', said: '{6:138:2}' }] };
+  assert.match(problems(each).join(), /^recites [\d.]+ lines; the most is 5$/);
+  assert.deepEqual(problems({ ...each, isLong: true }), [], 'two ayahs mixed up with each other, on a longer card they asked for');
   assert.ok(problems({ ...card, mistakes: [{ right: '6:131' }] }).length, 'the right words must be named');
 });
 

@@ -15,6 +15,8 @@ import { loadCards, loadImported, loadState, saveCards, updateState, type CardSp
 type Lang = State['lang'];
 const ayahOf = (ref: string) => ref.split(':')[1];
 export const MAX_RECITED_LINES = 5;
+/** For a card the person asked to have longer */
+const MAX_LONG_LINES = 7;
 /** Leaves room to go on into the next ayah. */
 const MAX_WHOLE_LINES = 4.4;
 const MAX_BOLD = 4, MAX_RULES = 3, MAX_MISTAKES = 3, MAX_AYAHS = 2, MAX_SIMILAR = 3;
@@ -22,7 +24,7 @@ const MAX_BOLD = 4, MAX_RULES = 3, MAX_MISTAKES = 3, MAX_AYAHS = 2, MAX_SIMILAR 
 const MAX_SHOWN = 5, MAX_CLOSEST = 3, PHRASE = /^(\d+:\d+):(\d+)(?:-(\d+))?$/;
 
 /** The word index to begin at: the natural pause closest to one line before `first`, never leaving the surah. */
-function startBefore(first: number, limit: number, ideal: number): number {
+function startBefore(first: number, limit: number, ideal: number, unpaused = 0.6): number {
   const surah = WORDS[first].surah;
   let best = first, bestGap = Infinity;
   for (let i = first; i >= 0 && WORDS[i].surah === surah; i--) {
@@ -32,8 +34,8 @@ function startBefore(first: number, limit: number, ideal: number): number {
     if (Math.abs(lines - ideal) < bestGap) { best = i; bestGap = Math.abs(lines - ideal); }
   }
   if (bestGap < Infinity) return best;
-  // No pause nearby (a long ayah): begin about half a line back.
-  while (best > 0 && WORDS[best - 1].surah === surah && !WORDS[best - 1].isMarker && lineCount(best - 1, first) < 0.6) best--;
+  // No pause nearby (a long ayah): begin `unpaused` lines back.
+  while (best > 0 && WORDS[best - 1].surah === surah && !WORDS[best - 1].isMarker && lineCount(best - 1, first) < unpaused) best--;
   return best;
 }
 
@@ -57,7 +59,7 @@ export function planSpan(first: number, last: number): { cue: [number, number] |
     if (inSurah(to + 1) && WORDS[to + 1].isMarker) to++;
     if (lineCount(start, to) <= MAX_RECITED_LINES + 0.3) end = to;
   }
-  const cue: [number, number] | null = inSurah(start - 1) ? [startBefore(start - 1, 1.3, 0.8), start - 1] : null;
+  const cue: [number, number] | null = inSurah(start - 1) ? [startBefore(start - 1, 2, 1.6, 1.4), start - 1] : null;
   return { cue, recite: [start, end] };
 }
 
@@ -204,11 +206,16 @@ export function problems(card: CardSpec): string[] {
   }
   if (a === undefined || b === undefined) return out;
   if (b < a || WORDS[a].surah !== WORDS[b].surah) out.push('recite runs backwards or leaves the surah');
-  else if (lineCount(a, b) > MAX_RECITED_LINES + 0.5) out.push(`recites ${lineCount(a, b).toFixed(1)} lines; the most is ${MAX_RECITED_LINES}`);
+  else {
+    const max = card.isLong ? MAX_LONG_LINES : MAX_RECITED_LINES;
+    if (lineCount(a, b) > max + 0.5) out.push(`recites ${lineCount(a, b).toFixed(1)} lines; the most is ${max}`);
+  }
   if (card.cue && (d !== a - 1 || c === undefined || c! > d!)) out.push('the cue must end right before the first recited word');
   if (!card.weak.length) out.push('no weak word');
   if (new Set(card.weak.map(ayahOf)).size > MAX_AYAHS) out.push(`has weak words in more than ${MAX_AYAHS} ayahs; split it`);
-  if (new Set((card.mistakes ?? []).filter((m) => m.said?.startsWith('{')).map((m) => ayahOf(m.right))).size > 1) out.push('mixes up two ayahs with other places; give each ayah its own card');
+  // Two ayahs mixed up with each other may share a card: seeing them together is what tells them apart.
+  const isElsewhere = (said?: string) => said?.startsWith('{') && !card.weak.some((w) => verse(w) === verse(said.slice(1)));
+  if (new Set((card.mistakes ?? []).filter((m) => isElsewhere(m.said)).map((m) => ayahOf(m.right))).size > 1) out.push('mixes up two ayahs with other places; give each ayah its own card');
   for (const w of card.weak) { const i = place(w); if (i !== undefined && (i < a || i > b)) out.push(`weak word ${w} is outside the recited part`); }
   if (!card.rules.length || card.rules.length > 4) out.push('needs 1 to 4 rule lines');
   return out;
