@@ -102,7 +102,8 @@ export function render(card: CardSpec): Rendered {
   return { front: `${title}\n\n${cue}`, answer: textOf(start, end, new Set(card.weak)), back: rules.join('\n'), more: more.join('\n') };
 }
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-export const html = (s: string) => escape(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n').map((line) => `<div dir="auto">${line || '&nbsp;'}</div>`).join('');
+/** In a line with English, each Arabic piece gets its own direction: without it, "114 has X. 164 has Y" shows the 164 on the wrong side of X. */
+export const html = (s: string) => s.split('\n').map((line) => `<div dir="auto">${escape(line).replace(/\*\*(.+?)\*\*/g, /[a-z]/i.test(line) ? '<b dir="auto">$1</b>' : '<b>$1</b>') || '&nbsp;'}</div>`).join('');
 
 /** Changes when the text the person approved changes. */
 export const cardHash = (card: CardSpec) => createHash('sha1').update(JSON.stringify(render(card))).digest('hex').slice(0, 12);

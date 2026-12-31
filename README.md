@@ -2,7 +2,7 @@
 
 Three skills for your AI agent (Claude Code, Gemini and others) that find what you keep getting wrong when you recite the Quran in [Tarteel](https://tarteel.ai), and show you how to fix it.
 
-**[See a real example: Al-Jathiyah](https://abdelrhman-hosny.github.io/tarteel-weak-spots/)**
+**[See real examples of all three](https://abdelrhman-hosny.github.io/tarteel-weak-spots/)**
 
 | Skill | What it does |
 |---|---|
@@ -19,9 +19,25 @@ For each mix-up, the page shows:
 - the similar ayahs behind the mix-up, and what each one is about
 - a short hint for telling them apart, and the ayahs to recite
 
-<img src="docs/mix-up.png" width="640" alt="One mix-up in Al-Jathiyah 22: three months of dots, the ayah with the weak word marked, what was said instead, and a hint">
-
 You then fix it by reciting in Tarteel.
+
+## Examples
+
+These are one person's real results, shared with permission.
+
+**All over the Quran** ([open the whole page](https://abdelrhman-hosny.github.io/tarteel-weak-spots/whole-quran.html))
+
+<a href="https://abdelrhman-hosny.github.io/tarteel-weak-spots/whole-quran.html"><img src="docs/whole-quran.png" width="640" alt="The top of the page: mistakes over three months, by surah"></a>
+
+**The part you are revising** ([open the page for Al-Jathiyah](https://abdelrhman-hosny.github.io/tarteel-weak-spots/al-jathiyah.html))
+
+<a href="https://abdelrhman-hosny.github.io/tarteel-weak-spots/al-jathiyah.html"><img src="docs/mix-up.png" width="640" alt="One mix-up in Al-Jathiyah 22: three months of dots, the ayah with the weak word marked, what was said instead, and a hint"></a>
+
+**Anki cards**: review them first if you like, then they are added to Anki
+
+<img src="docs/anki-review.png" width="640" alt="Reviewing a card for Al-An'am 114, with the answer, a hint, the similar ayah, and buttons to keep, fix, drop or comment">
+
+<img src="docs/anki-card.png" width="360" alt="The same card in Anki, with the answer showing">
 
 ## Start
 

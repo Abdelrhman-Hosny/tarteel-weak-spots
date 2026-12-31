@@ -75,7 +75,8 @@ test('the hash follows the text the person sees', () => {
 test('Tarteel word numbers point at the right mushaf word', () => {
   assert.equal(fromTarteel(2, 21, 3), '2:21:2'); // يا أيها is two words there and one in the mushaf
 });
-test('notes cannot carry HTML', () => assert.equal(html('<img src=x>**a**'), '<div dir="auto">&lt;img src=x&gt;<b>a</b></div>'));
+test('notes cannot carry HTML', () => assert.equal(html('<img src=x>**a**'), '<div dir="auto">&lt;img src=x&gt;<b dir="auto">a</b></div>'));
+test('Arabic words keep their place in an English line', () => assert.equal(html('6 has **قل**. 7 has **رب**\nقال **رب**'), '<div dir="auto">6 has <b dir="auto">قل</b>. 7 has <b dir="auto">رب</b></div><div dir="auto">قال <b>رب</b></div>'));
 test('the Anki file is a zip with a collection and the font', async () => {
   const file = await buildApkg(loadCards());
   assert.equal(unzipFile(file, 'collection.anki2')!.subarray(0, 15).toString(), 'SQLite format 3');
