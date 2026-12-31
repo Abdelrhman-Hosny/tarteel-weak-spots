@@ -11,7 +11,7 @@ export const dataPath = (name: string) => join(DATA_DIR, name);
 export type MistakeKind = 'PEEKED_WORDS' | 'INCORRECT_WORDS' | 'MISSED_WORDS' | 'EXTRA_WORDS' | 'INCORRECT_TASHKEEL';
 export interface Mistake { session: string; kind: MistakeKind; at: number; refs: string[]; expected: string; said: string }
 export interface Session { id: string; at: number; ayahs: number[] }
-export interface Imported { importedAt: string; source: 'export' | 'mac'; hidesRemoved: boolean; sessions: Session[]; mistakes: Mistake[] }
+export interface Imported { importedAt: string; source: 'export' | 'mac'; sessions: Session[]; mistakes: Mistake[] }
 
 export interface SimilarAyah { from: string; to: string; note?: string }
 export interface CardSpec {

@@ -29,18 +29,18 @@ test('waits for the app and the sign-in, then keeps what still counts', { timeou
   await until(() => seen.out.includes('ALLOW'));
   mkdirSync(databases, { recursive: true });
   const db = new DatabaseSync(join(databases, '1_tarteel.db'));
-  db.exec(`create table session (id text, startedAt integer, sessionType text, recitationMode text, startSurahNumber integer, startAyahNumber integer, endSurahNumber integer, endAyahNumber integer, isDeleted integer);
+  db.exec(`create table session (id text, startedAt integer, sessionType text, recitationMode text, startSurahNumber integer, startAyahNumber integer, endSurahNumber integer, endAyahNumber integer, isDeleted integer, endedAt integer);
     create table mistake (sessionId text, mistakeType text, positions text, expectedTranscript text, receivedTranscript text, removedAt integer);`);
-  const session = (id: string, isDeleted: number, type = 'RECITE', range = [1, 6, 2, 2]) => db.prepare('insert into session values (?, 1767225600000, ?, \'DETECTION\', ?, ?, ?, ?, ?)').run(id, type, ...range, isDeleted);
+  const session = (id: string, isDeleted: number, type = 'RECITE', range = [1, 6, 2, 2]) => db.prepare('insert into session values (?, 1767225600000, ?, \'DETECTION\', ?, ?, ?, ?, ?, 1767225900000)').run(id, type, ...range, isDeleted);
   const mistake = (id: string, removedAt: number | null) => db.prepare('insert into mistake values (?, \'MISSED_WORDS\', ?, \'\', null, ?)').run(id, '[{"surahNumber":2,"ayahNumber":2,"wordNumber":1}]', removedAt);
-  session('a', 0); mistake('a', null); mistake('a', 5);
+  session('a', 0); mistake('a', null); mistake('a', 1767225700000); mistake('a', 1767999999999);
   await until(() => seen.out.includes('LOADING'));
   session('b', 0, 'LISTEN'); session('gone', 1); mistake('gone', null);
   assert.equal(await code, 0, seen.out);
-  const { source, hidesRemoved, sessions, mistakes } = saved();
-  assert.deepEqual([source, hidesRemoved], ['mac', true]);
+  const { source, sessions, mistakes } = saved();
+  assert.equal(source, 'mac');
   assert.deepEqual(sessions.map((s: any) => [s.id, s.ayahs]), [['a', [6, 7, 8, 9]], ['b', []]]);
-  assert.deepEqual(mistakes.map((m: any) => [m.session, m.refs]), [['a', ['2:2:1']]], 'removed mistakes and deleted sessions do not count');
+  assert.deepEqual(mistakes.map((m: any) => [m.session, m.refs]), [['a', ['2:2:1']], ['a', ['2:2:1']]], 'one corrected while reciting counts; one deleted later or in a deleted session does not');
 
   db.exec("delete from session where id = 'b'");
   db.close();

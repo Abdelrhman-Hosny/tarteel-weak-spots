@@ -48,7 +48,7 @@ export function convert(rawSessions: RawSession[], rawMistakes: RawMistake[]): I
     return [{ session: m.session_id, kind: m.mistake_type as MistakeKind, at, refs, expected: m.expected ?? '', said: m.received ?? '' }];
   });
   if (rawMistakes.length && !mistakes.length) throw new ImportError('None of the mistakes in this export could be read. Tarteel may have changed its format.');
-  return { importedAt: new Date().toISOString(), source: 'export', hidesRemoved: false, sessions, mistakes };
+  return { importedAt: new Date().toISOString(), source: 'export', sessions, mistakes };
 }
 
 export function save(imported: Imported): Imported {
@@ -86,13 +86,15 @@ export function findMacDatabase(containers: string): string | null {
   return files.sort((x, y) => y.at - x.at)[0]?.path ?? null;
 }
 
-/** Reads the app's database, never writes to it. Unlike the export, it knows which mistakes were removed. */
+/** Reads the app's database, never writes to it. Unlike the export, it knows which mistakes were removed. 
+ * Tarteel removes a mistake during the session when the words are then said right. That was still a slip, so it counts, as it does in
+ * the export. One removed after the session was taken out by hand, so it does not. */
 export async function readMac(path: string): Promise<Imported> {
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     const sessions = db.prepare('select id, startedAt, sessionType, recitationMode, startSurahNumber, startAyahNumber, endSurahNumber, endAyahNumber from session where isDeleted = 0').all() as any[];
-    const mistakes = db.prepare('select sessionId, mistakeType, positions, expectedTranscript, receivedTranscript from mistake where removedAt is null').all() as any[];
+    const mistakes = db.prepare('select sessionId, mistakeType, positions, expectedTranscript, receivedTranscript from mistake join session on session.id = sessionId where removedAt is null or removedAt <= endedAt').all() as any[];
     const ayahs = (s: any) => {
       const from = AYAHS.indexOf(`${s.startSurahNumber}:${s.startAyahNumber}`), to = AYAHS.indexOf(`${s.endSurahNumber}:${s.endAyahNumber}`);
       return from < 0 || to < from ? [] : Array.from({ length: to - from + 1 }, (_, n) => from + n + 1);
@@ -104,7 +106,7 @@ export async function readMac(path: string): Promise<Imported> {
         positions: (JSON.parse(m.positions ?? '[]') as any[]).map((p) => ({ surah_number: p.surahNumber, ayah_number: p.ayahNumber, word_number: p.wordNumber })),
       })),
     );
-    return { ...imported, source: 'mac', hidesRemoved: true };
+    return { ...imported, source: 'mac' };
   } finally {
     db.close();
   }

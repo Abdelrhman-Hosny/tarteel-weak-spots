@@ -149,7 +149,7 @@ const LABELS = {
     was: (a: number, b: number, day: string, n: number) => `Up to ${day}, something went wrong at these words ${a} of ${b} times. Since then you got them right all ${n} times.`, used: (x: string) => `You sometimes said ${x}`, instead: (x: string) => `The right words: ${x}`, usedStuck: (x: string) => `You sometimes skipped or peeked at ${x}`,
     advice: 'Read the hint, start an ayah earlier, and recite it on three different days within ten.', wrong: 'you made this mistake', right: 'you didn\'t. The newest is on the right.',
     say: (x: string) => `You say ${x}`, hint: 'Hint', similar: 'The similar places', more: 'More', recite: 'Recite: ', join: ', then ', not: (a: string, b: string) => `It is ${a}, not ${b}`,
-    caught: 'The counts can include slips you corrected yourself, because Tarteel does not mark those. The hints and the lines about each ayah were written by Claude, so check them if something reads wrong.',
+    caught: 'The counts include slips you corrected yourself while reciting. The hints and the lines about each ayah were written by Claude, so check them if something reads wrong.',
   },
   ar: {
     months: ['الشهر الأول', 'الشهر الثاني', 'الشهر الأخير'], of: (a: number, b: number) => (b ? `${arabicDigits(a)} خطأ من ${arabicDigits(b)}` : 'لم تُقرأ'),
@@ -167,7 +167,7 @@ const LABELS = {
     was: (a: number, b: number, day: string, n: number) => `حتى ${day}: ${arabicDigits(a)} خطأ من ${arabicDigits(b)}. ومنذ ذلك الحين صحيحة في كل المرات: ${arabicDigits(n)}.`, used: (x: string) => `كنت تقول أحيانًا ${x}`, instead: (x: string) => `الصواب ${x}`, usedStuck: (x: string) => `كنت تتوقف أحيانًا عند ${x} أو تتركها`,
     advice: 'اقرأ التلميح، وابدأ من الآية التي قبلها، وأعدها في ثلاثة أيام مختلفة خلال عشرة أيام.', wrong: 'أخطأت هنا', right: 'لم تخطئ. الأحدث على اليسار.',
     say: (x: string) => `تقول ${x}`, hint: 'تلميح', similar: 'المواضع المتشابهة', more: 'المزيد', recite: 'اقرأ: ', join: '، ثم ', not: (a: string, b: string) => `الصواب ${a} وليس ${b}`,
-    caught: 'قد يشمل العدد أخطاء صححتها بنفسك، لأن ترتيل لا يميزها. التلميحات والأسطر التي عن كل آية كتبها Claude، فراجعها إن بدا فيها شيء غير صحيح.',
+    caught: 'يشمل العدد أخطاء صححتها بنفسك أثناء القراءة. التلميحات والأسطر التي عن كل آية كتبها Claude، فراجعها إن بدا فيها شيء غير صحيح.',
   },
 };
 

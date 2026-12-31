@@ -10,8 +10,8 @@ export const WINDOW_DAYS = 90;
 const HALF_LIFE_DAYS = 45;
 // A peek is a sure sign the word did not come; extra words and vowel marks are where Tarteel mishears most.
 const WEIGHT: Record<MistakeKind, number> = { PEEKED_WORDS: 1.5, INCORRECT_WORDS: 1, MISSED_WORDS: 1, EXTRA_WORDS: 0.6, INCORRECT_TASHKEEL: 0.4 };
-// The export also lists mistakes the person removed or fixed on the spot, without saying which, so one-off mistakes there mean little.
-const MIN_SESSIONS = { export: 3, mac: 2 };
+// Slips fixed on the spot count too, and Tarteel sometimes mishears, so a mistake must come back before it means anything.
+const MIN_SESSIONS = 3;
 /** Longest stretch from the first weak word to the last on one card, in mushaf lines. */
 const MAX_WEAK_LINES = 3;
 const STRONG = 0.35, MAX_WORDS = 6;
@@ -34,7 +34,6 @@ export interface WeakSpot {
 }
 
 export function weakWords(imported: Imported, now: number): Map<number, WeakWord & { ids: Set<string>; lastAt: number; times: number[] }> {
-  const min = MIN_SESSIONS[imported.source];
   const byWord = new Map<number, Map<string, { kind: MistakeKind; at: number; said: string }[]>>();
   for (const m of imported.mistakes) {
     if (now - m.at > WINDOW_DAYS * DAY || m.at > now) continue;
@@ -45,7 +44,7 @@ export function weakWords(imported: Imported, now: number): Map<number, WeakWord
   }
   const out = new Map();
   for (const [i, sessions] of byWord) {
-    if (sessions.size < min) continue;
+    if (sessions.size < MIN_SESSIONS) continue;
     let score = 0, peeks = 0, lastAt = 0;
     const times: number[] = [], said = new Map<string, { text: string; ids: Set<string> }>();
     for (const [id, list] of sessions) {

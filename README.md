@@ -2,6 +2,8 @@
 
 Three skills for [Claude Code](https://claude.com/claude-code) that find what you keep getting wrong when you recite the Quran in [Tarteel](https://tarteel.ai), and show you how to fix it.
 
+**[See a real example: Al-Jathiyah](https://abdelrhman-hosny.github.io/tarteel-weak-spots/)**
+
 | Skill | What it does |
 |---|---|
 | `/weak-spots` | Your weak spots **all over the Quran**, on one page |
@@ -16,6 +18,8 @@ For each mix-up, the page shows:
 - the right words, and what you say instead
 - the similar ayahs behind the mix-up, and what each one is about
 - a short hint for telling them apart, and the ayahs to recite
+
+<img src="docs/mix-up.png" width="640" alt="One mix-up in Al-Jathiyah 22: three months of dots, the ayah with the weak word marked, what was said instead, and a hint">
 
 You then fix it by reciting in Tarteel.
 
@@ -58,7 +62,7 @@ Without Claude, run `npm install` and `npm start`. You get the Anki cards with s
 
 ## Good to know
 
-- The export from Tarteel's website also contains mistakes you removed or corrected, without marking them; the Mac app's data leaves out the ones you removed. That is why something must go wrong in at least 3 sessions within 90 days to count, and why the counts can include slips you fixed yourself.
+- Slips you corrected yourself while reciting count too: they still show a weak spot. The export from Tarteel's website also contains mistakes you deleted afterwards, without marking them; the Mac app's data leaves those out. To keep out chance slips, something must go wrong in at least 3 sessions within 90 days to count.
 - The ayah text and the counts come from the app. The hints and the short lines about each ayah are written by Claude, so check them if something reads wrong.
 - Add the cards either directly or with the downloaded file, not both, or you get them twice. Doing the same again updates your cards and keeps your progress.
 
