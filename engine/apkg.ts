@@ -17,7 +17,7 @@ export const FIELDS = ['Prompt', 'Passage', 'Notes', 'Similar', 'Id'];
 export const CARD_CSS = `@font-face { font-family: "Amiri Quran"; src: url("${FONT}"); }
 .card { font-family: "Amiri Quran", "Geeza Pro", "Noto Naskh Arabic", serif; font-size: 24px; line-height: 2; text-align: center; color: #1d2421; background: #fff; max-width: 680px; margin: 0 auto; padding: 0 12px; }
 .passage { color: #1f5fbf; } .passage b { color: #9a4a00; font-weight: inherit; }
-.notes { font-size: 20px; } .notes b { color: #9a4a00; font-weight: inherit; }
+.notes { font-size: 20px; } .notes b, details b { color: #9a4a00; font-weight: inherit; }
 details { font-size: 19px; } summary { font-size: 15px; opacity: .75; cursor: pointer; }
 .nightMode.card, .nightMode .card, .night_mode .card { color: #e3e8e4; background: #1c2320; }
 .nightMode .passage, .night_mode .passage { color: #7fb0ff; }
