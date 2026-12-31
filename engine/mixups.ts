@@ -112,6 +112,33 @@ export function findMixups(d: Data, min = MIN_SESSIONS): Mixup[] {
   }
   return out.sort((a, b) => b.score - a.score);
 }
+/** Ayahs in a row that each go wrong at least half the time. `ayahs`: how each one went; `months`: all of them together. */
+export interface Passage { range: string; ayahs: { ayah: string; dots: Dot[] }[]; months: Dot[][]; score: number }
+const MIN_ROW = 3, MAX_ROW = 10, WEAK_RATE = 0.5, STILL_WEAK = 0.4;
+/** Weak passages, the longest and weakest first. A row of weak ayahs is one problem, and is best revised as one piece. */
+export function findPassages(d: Data, min = MIN_SESSIONS): Passage[] {
+  const rows: { ayah: string; h: History; score: number }[][] = [];
+  let before = -2;
+  AYAHS.forEach((ayah, i) => {
+    const h = split(d, ayah, new Set((d.mistakes.get(ayah) ?? []).map((m) => m.session)));
+    if (wrong(h.dots) < min || wrong(h.dots) / h.dots.length < WEAK_RATE) return;
+    if (before !== i - 1 || ayah.endsWith(':1')) rows.push([]);
+    rows.at(-1)!.push({ ayah, h, score: score(h, wrong(h.recent), wrong(h.before)) });
+    before = i;
+  });
+  const total = (row: typeof rows[number]) => row.reduce((n, x) => n + x.score, 0);
+  return rows.filter((row) => row.length >= MIN_ROW).map((row) => {
+    // Of a very long row, the weakest part: more than this is too much for one sitting.
+    const parts = Array.from({ length: Math.max(1, row.length - MAX_ROW + 1) }, (_, k) => row.slice(k, k + MAX_ROW)), part = parts.sort((a, b) => total(b) - total(a))[0];
+    return { range: `${part[0].ayah}-${part.at(-1)!.ayah.split(':')[1]}`, ayahs: part.map((x) => ({ ayah: x.ayah, dots: x.h.dots })), months: Array.from({ length: MONTHS }, (_, n) => part.flatMap((x) => x.h.months[n])), score: total(part) };
+  }).filter((p) => !p.months.at(-1)!.length || wrong(p.months.at(-1)!) / p.months.at(-1)!.length >= STILL_WEAK).sort((a, b) => b.score - a.score);
+}
+/** Words that went wrong in several sessions, to mark them in a passage. */
+export function weakRefs(d: Data, ayah: string, min = MIN_SESSIONS): string[] {
+  const by = new Map<string, Set<string>>();
+  for (const m of d.mistakes.get(ayah) ?? []) for (const r of m.refs) if (ayahOf(r) === ayah) (by.get(r) ?? by.set(r, new Set()).get(r)!).add(m.session);
+  return [...by].filter(([, ids]) => ids.size >= min).map(([r]) => r);
+}
 /** Words they peeked at or skipped in several sessions, away from the mix-ups already found: nothing there points to another ayah. */
 export function findStuck(d: Data, mixups: Mixup[], min = MIN_SESSIONS): Mixup[] {
   const out: Mixup[] = [];

@@ -39,7 +39,9 @@ If they pressed a button on the page instead, run `node engine/wait.ts imported`
 ## 4. Choose the mix-ups
 `node engine/report.ts find` lists what still goes wrong and what is nearly fixed. It covers the last three months, month by month; older mistakes are left out because people change.
 
-Pick up to 12, the first five being the ones to start with. Fewer is fine. Prefer:
+**Weak passages first.** `find` starts with WEAK PASSAGES: three or more ayahs in a row that each go wrong at least half the time. That is one problem and not several, so it comes before single mistakes. Take up to 3, usually from the top of the list; prefer ones that are not improving, and leave out one they hardly recite. If there are none, go on without.
+
+Then the mix-ups. `find` already moves up the ones inside a weak passage. Pick up to 12, the first five being the ones to start with. Fewer is fine. Prefer:
 - what is still wrong most of the time, or got worse in the last month;
 - one confusion that shows up in several ayahs, above all two ayahs that swap words with each other, and ayahs that follow each other. Make those one mix-up with several places;
 - a mistake with a cause you can name. "Said" can be a mishearing, or belong to a neighbouring word: trust what repeats and makes sense.
@@ -57,6 +59,7 @@ For every mix-up, before you write:
 Write `data/what-to-fix.json`:
 ```json
 { "lang": "en",
+  "passages": [{ "ayahs": "6:138-146", "about": "…", "hints": ["143 is sheep and goats, 144 is camels and cows. After the question, 143 has {6:143:19-20} and 144 has {6:144:17-19}."] }],
   "mixups": [{
     "title": "How Al-Ma'idah 103 ends",
     "places": [{ "ayah": "5:103", "about": "…", "weak": ["5:103:20-21"], "said": ["<copied from find>"], "from": "9:8:16" }],
@@ -66,6 +69,7 @@ Write `data/what-to-fix.json`:
   "fixed": [{ "ayah": "6:155", "about": "…", "right": "6:155:7-8", "wrong": "5:35:12-13", "said": ["<copied from find>"] }] }
 ```
 - **lang**: `en` or `ar`, the language they write to you in. All your text is in it. Mushaf words are always `{surah:ayah:word}` or `{surah:ayah:first-last}`, never typed.
+- **passages** (optional): `ayahs` exactly as `find` prints it. `about` is what the passage is about, in one line. `hints`, 1 to 3, are what holds it together: the order of the story or the argument with ayah numbers, or two ayahs in it that open or close alike and how they differ. `read` the whole passage first, and see with `find 12 --section 6:138-146` what goes wrong inside it. Its counts, weakest ayahs and text are added by the page.
 - **places**: the ayahs that go wrong. `weak` is the right wording, a few words. `said` is copied from `find`; list more than one only when they are the same mistake. `from` is where the words they say really are, because the page shows them from there. Optional: `note` replaces "You say …" when they skip or swap words ("You skip {7:123:2}"), and `words` is the part to show of an ayah longer than 32 words.
 - **about**: one short line on what is happening in the ayah, so the places can be told apart by their story: who speaks, to whom, what comes just before. Take it from the ayah and its neighbours. No tafsir, no rulings, nothing you are unsure of.
 - **hints**: 1 to 3 short lines that would have prevented the mistake. Best is a rule that settles it: the only place, the only exception, or a word in the same ayah that leads to the right one. Not advice such as "pay attention". Anything extra goes in `more`.

@@ -12,7 +12,7 @@ Three skills for your AI agent (Claude Code, Gemini and others) that find what y
 
 You can also just say it: "I'm revising Al-Jathiyah", "what do I get wrong in juz 30?", "make Anki cards from these".
 
-For each mix-up, the page shows:
+The page starts with your weak passages: several ayahs in a row that keep going wrong, to revise as one piece. Then, for each mix-up, it shows:
 
 - how often it happened in each of the last three months, so you see your progress
 - the right words, and what you say instead
@@ -27,7 +27,7 @@ These are one person's real results, shared with permission.
 
 **All over the Quran** ([open the whole page](https://abdelrhman-hosny.github.io/tarteel-weak-spots/whole-quran.html))
 
-<a href="https://abdelrhman-hosny.github.io/tarteel-weak-spots/whole-quran.html"><img src="docs/whole-quran.png" width="640" alt="The top of the page: mistakes over three months, by surah"></a>
+<a href="https://abdelrhman-hosny.github.io/tarteel-weak-spots/whole-quran.html"><img src="docs/whole-quran.png" width="640" alt="The top of the page: mistakes over three months, by surah, and the weakest passage with a hint"></a>
 
 **The part you are revising** ([open the page for Al-Jathiyah](https://abdelrhman-hosny.github.io/tarteel-weak-spots/al-jathiyah.html))
 

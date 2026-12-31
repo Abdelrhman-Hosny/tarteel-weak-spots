@@ -8,7 +8,7 @@
 //      node engine/report.ts find 25 --section 2:142-252   (or 7, 78-114, 2:142-3:92, juz 30, pages 50-60)
 //      node engine/report.ts build --section 2:142-252
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { change, compare, findMixups, findSolved, findStuck, history, isNearlyFixed, isSolved, past, prepare, trend, wrong, type Data, type Dot, type History, type Mixup as Found, type Rate } from './mixups.ts';
+import { change, compare, findMixups, findPassages, findSolved, findStuck, history, isNearlyFixed, isSolved, past, prepare, trend, weakRefs, wrong, type Data, type Dot, type History, type Mixup as Found, type Passage, type Rate } from './mixups.ts';
 import { AYAHS, INDEX, WORDS, arabicDigits, surahName, textOf } from './quran.ts';
 import { sectionOf, takeSection } from './section.ts';
 import { findPhrase } from './similar.ts';
@@ -22,9 +22,11 @@ export interface Quote { text: string; source: string; url?: string }
 export interface MixupNote { /** on a section page: do similar ayahs cause it? */ isMutashabih?: boolean; title: string; places: Place[]; hints: string[]; quote?: Quote; more?: string[]; similar: Similar[]; recite: string[] }
 /** On the main page: nearly fixed in these three months. On a section page: used to go wrong at any time, and is right now; `wrong` may be left out if they only peeked or skipped. */
 export interface FixedNote { ayah: string; about: string; right: string; wrong?: string; said: string[]; quote?: Quote }
-export interface Notes { lang: 'ar' | 'en'; /** a page for one section, such as "7", "2:142-252" or "juz 30" */ section?: string; mixups: MixupNote[]; fixed: FixedNote[] }
+/** Ayahs in a row that go wrong: `ayahs` as `find` prints it, such as "6:138-146". */
+export interface PassageNote { ayahs: string; about: string; hints: string[] }
+export interface Notes { lang: 'ar' | 'en'; passages?: PassageNote[]; /** a page for one section, such as "7", "2:142-252" or "juz 30" */ section?: string; mixups: MixupNote[]; fixed: FixedNote[] }
 
-const FIRST = 5, MAX_MIXUPS = 12, MAX_HINTS = 3, LONG_AYAH = 32, MAX_RECITE = 12, MAX_EXAMPLES = 5, MAX_PHRASE_EXAMPLES = 3, MAX_REFS = 20, MAX_QUOTE = 220, ENOUGH = 8, MAX_SOLVED = 5, MAX_PAST_DOTS = 20;
+const FIRST = 5, MAX_MIXUPS = 12, MAX_HINTS = 3, LONG_AYAH = 32, MAX_RECITE = 12, MAX_EXAMPLES = 5, MAX_PHRASE_EXAMPLES = 3, MAX_REFS = 20, MAX_QUOTE = 220, ENOUGH = 8, MAX_SOLVED = 5, MAX_PAST_DOTS = 20, MAX_PASSAGES = 3, MAX_WORST = 3;
 
 /** "10:94:5-6" as word indexes. */
 function range(text: string): [number, number] {
@@ -47,6 +49,9 @@ function ayahRange(text: string): string[] {
 /** Were these words said there in two sessions or more, at any time? */
 const wasSaid = (all: Data, ayah: string, said: string[], weak: string[]) => said.length > 0 && wrong(history(all, ayah, said, weak).dots) >= 2;
 
+/** With few recitations, as in some sections, what went wrong twice has to do. */
+const passagesOf = (d: Data, isSection: boolean) => { const often = findPassages(d); return often.length || !isSection ? often : findPassages(d, 2); };
+
 /** What is wrong with the notes, in words the agent can act on. `all` is every recitation, for what used to go wrong. */
 export function problems(notes: Notes, data: Data, all: Data = data): string[] {
   const out: string[] = [];
@@ -68,6 +73,16 @@ export function problems(notes: Notes, data: Data, all: Data = data): string[] {
   const inScope = notes.section ? attempt('section', () => sectionOf(notes.section!).has) : undefined;
   if (!['ar', 'en'].includes(notes.lang)) out.push('lang: must be "ar" or "en"');
   if (!notes.mixups?.length || notes.mixups.length > MAX_MIXUPS) out.push(`mixups: write 1 to ${MAX_MIXUPS}`);
+  if ((notes.passages?.length ?? 0) > MAX_PASSAGES) out.push(`passages: ${MAX_PASSAGES} at most`);
+  if (notes.passages?.length) {
+    const known = passagesOf(data, !!notes.section).map((p) => p.range);
+    for (const p of notes.passages) {
+      if (!known.includes(p.ayahs)) out.push(`passage ${p.ayahs}: is not one that "find" lists under WEAK PASSAGES; copy its ayahs from there`);
+      text(`passage ${p.ayahs} about`, p.about);
+      if (!p.hints?.length || p.hints.length > MAX_HINTS) out.push(`passage ${p.ayahs}: write 1 to ${MAX_HINTS} hints`);
+      p.hints?.forEach((h, i) => text(`passage ${p.ayahs} hint ${i + 1}`, h));
+    }
+  }
   (notes.mixups ?? []).forEach((m, n) => {
     const at = `mix-up ${n + 1}`, shown = new Set([...m.places.map((p) => p.ayah), ...m.similar.flatMap((s) => s.places.map((p) => ayahOf(p.words)))]);
     text(`${at} title`, m.title);
@@ -140,6 +155,7 @@ const LABELS = {
     section: (name: string) => `Revising ${name}`, stuck: (x: string) => `You peek at or skip ${x}`, mutashabih: 'Mutashabihat: you mix these up with other ayahs', other: 'Not mutashabihat: the words just don\'t come',
     sum: (all: number, similar: number) => (similar === all ? `${all === 1 ? 'This mistake keeps' : `These ${all} mistakes keep`} coming back, and ${all === 1 ? 'it comes' : 'all of them come'} from mutashabihat.` : !similar ? `${all === 1 ? 'This mistake keeps' : `These ${all} mistakes keep`} coming back. ${all === 1 ? 'It does not come' : 'None of them come'} from mutashabihat.` : `These ${all} mistakes keep coming back. ${similar} of them come${similar === 1 ? 's' : ''} from mutashabihat.`),
     few: 'You recited these ayahs only a few times in the three months, so take this as a sign and not a habit.',
+    passages: 'Start with these passages', row: (n: number) => `${n} weak ayahs in a row`, piece: 'Here one ayah after another goes wrong, so revise each passage as one piece.', often: 'How often an ayah here went wrong', worst: 'Weakest: ', single: 'Then these mix-ups',
     progress: 'Ayahs with a mistake', same: 'Counting only the ayahs you recited in all three months.',
     until: (from: string, to: string) => `Three months, from ${from} to ${to}.`,
     table: 'By surah', up: 'Improved most', flat: 'Not improving',
@@ -158,6 +174,7 @@ const LABELS = {
     section: (name: string) => `مراجعة ${name}`, stuck: (x: string) => `تتوقف عند ${x} أو تتركها`, mutashabih: 'من المتشابهات: تختلط عليك بآيات أخرى', other: 'ليست من المتشابهات: الكلمة لا تحضرك فقط',
     sum: (all: number, similar: number) => `الأخطاء المتكررة: ${arabicDigits(all)}، منها ${arabicDigits(similar)} من المتشابهات.`,
     few: 'قرأت هذه الآيات مرات قليلة في الأشهر الثلاثة، فهذه علامة وليست عادة.',
+    passages: 'ابدأ بهذه المقاطع', row: (n: number) => `آيات ضعيفة متتالية: ${arabicDigits(n)}`, piece: 'هنا تتوالى الأخطاء آية بعد آية، فراجع كل مقطع كقطعة واحدة.', often: 'نسبة الخطأ في آيات المقطع', worst: 'الأضعف: ', single: 'ثم هذه الأخطاء',
     progress: 'الآيات التي فيها خطأ', same: 'في الآيات التي قرأتها في الأشهر الثلاثة فقط.',
     until: (from: string, to: string) => `ثلاثة أشهر، من ${from} إلى ${to}.`,
     table: 'حسب السورة', up: 'الأكثر تحسنًا', flat: 'لم تتحسن',
@@ -173,6 +190,8 @@ const LABELS = {
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const mushaf = (from: number, to: number, weak: ReadonlySet<string> = new Set()) => textOf(from, to, weak).replace(/ ?[\u06D6-\u06DC]+(\*\*)?$/, '$1').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+/** A whole ayah with its number. */
+const mushafAyah = (a: string, weak: ReadonlySet<string>) => `${textOf(INDEX.get(`${a}:1`)!, lastWord(a), weak).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')} <span class="no">﴿${arabicDigits(a.split(':')[1])}﴾</span>`;
 /** Text with Quran words in it. Each Arabic piece stays in one block with the punctuation after it, so an English line cannot break it in two. */
 const inline = (text: string) => escape(text)
   .replace(/[\u0621-\u06ED]+(?: [\u0621-\u06ED]+)*/g, (s) => (/[a-z]{3}/i.test(text) ? `<bdi lang="ar">${s}</bdi>` : s))
@@ -213,11 +232,20 @@ export function render(notes: Notes, data: Data, everything: Data = data): strin
   };
   const recite = (m: MixupNote) => {
     const weak = new Set(m.places.flatMap((p) => p.weak.flatMap(refsOf)));
-    const passages = m.recite.map((r) => `<p class="w"><b>${name(r)}</b></p>${arabic(ayahRange(r).map((a) => `${textOf(INDEX.get(`${a}:1`)!, lastWord(a), weak).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')} <span class="no">﴿${arabicDigits(a.split(':')[1])}﴾</span>`).join(' '))}`);
+    const passages = m.recite.map((r) => `<p class="w"><b>${name(r)}</b></p>${arabic(ayahRange(r).map((a) => mushafAyah(a, weak)).join(' '))}`);
     return `<details class="recite"><summary>${t.recite}${m.recite.map(name).join(t.join)}</summary>${passages.join('')}</details>`;
   };
-  // On a section page the mutashabihat come first, each part still in the order of the notes.
-  const mixups = notes.section ? [...notes.mixups.filter((m) => m.isMutashabih), ...notes.mixups.filter((m) => !m.isMutashabih)] : notes.mixups, similars = mixups.filter((m) => m.isMutashabih).length;
+  const bars = (months: (number | null)[]) => months.map((m, n) => `<div class="bar"><span>${t.months[n]}</span><span><i style="width:${m ?? 0}%"></i></span><b>${m === null ? '–' : `${num(m)}%`}</b></div>`).join('');
+  const found = notes.passages?.length ? passagesOf(data, !!notes.section) : [];
+  const passages = (notes.passages ?? []).map((note) => {
+    const p = found.find((x) => x.range === note.ayahs)!, [surah] = note.ayahs.split(':'), share = (dots: Dot[]) => wrong(dots) / dots.length;
+    const worst = p.ayahs.toSorted((a, b) => share(b.dots) - share(a.dots) || b.dots.length - a.dots.length).slice(0, MAX_WORST).map((x) => Number(x.ayah.split(':')[1])).sort((a, b) => a - b);
+    const text = p.ayahs.map(({ ayah }) => `${mushafAyah(ayah, new Set(weakRefs(data, ayah)))}`).join(' ');
+    return `<article><h2>${name(note.ayahs)}</h2><div class="slip"><p class="w"><b>${t.row(p.ayahs.length)}</b><span>${p.ayahs.length > MAX_WORST ? `${t.worst}${worst.map(num).join(t.comma)}` : ''}</span></p><p class="sub">${t.often}</p>${bars(p.months.map((m) => (m.length ? Math.round(100 * share(m)) : null)))}<p class="about">${inline(note.about)}</p></div><div class="hint"><b>${t.hint}</b>${note.hints.map((h) => `<p>${inline(h)}</p>`).join('')}</div><details class="recite"><summary>${t.recite}${name(`${surah}:${p.ayahs[0].ayah.split(':')[1]}-${p.ayahs.at(-1)!.ayah.split(':')[1]}`)}</summary>${arabic(text)}</details></article>`;
+  });
+  const inPassage = (m: MixupNote) => m.places.some((x) => notes.passages?.some((note) => isIn(found.find((p) => p.range === note.ayahs)!, x.ayah)));
+  // On the main page, mix-ups inside those passages come first. On a section page the mutashabihat come first, each part still in the order of the notes.
+  const mixups = notes.section ? [...notes.mixups.filter((m) => m.isMutashabih), ...notes.mixups.filter((m) => !m.isMutashabih)] : [...notes.mixups.filter(inPassage), ...notes.mixups.filter((m) => !inPassage(m))], similars = mixups.filter((m) => m.isMutashabih).length;
   const articles = mixups.map((m, i) => `<article><h2>${num(i + 1)}. ${inline(m.title)}</h2>${m.places.map(place).join('')}<div class="hint"><b>${t.hint}</b>${m.hints.map((h) => `<p>${inline(h)}</p>`).join('')}${quoted(m.quote)}</div>${similar(m)}${recite(m)}</article>`);
   const both = (f: FixedNote) => {
     const weak = new Set([f.right, f.wrong ?? f.right].flatMap(refsOf)), ayahs = [...new Set([f.ayah, ayahOf(f.wrong ?? f.right)])];
@@ -233,15 +261,16 @@ export function render(notes: Notes, data: Data, everything: Data = data): strin
   const up = surahs.filter((r) => change(r) <= -5).slice(0, 4), flat = surahs.filter((r) => change(r) >= 0).slice(-3);
   const rows = (title: string, list: Rate[]) => (list.length ? `<tr class="g"><th colspan="4" scope="rowgroup">${title}</th></tr>${list.map((r) => `<tr><th scope="row">${surahName(r.surah, lang)}</th>${r.months.map((m) => `<td>${num(m)}%</td>`).join('')}</tr>`).join('')}` : '');
   const table = up.length + flat.length ? `<table><thead><tr><th scope="col">${t.table}</th>${t.months.map((m) => `<th scope="col">${m}</th>`).join('')}</tr></thead><tbody>${rows(t.up, up)}${rows(t.flat, flat)}</tbody></table>` : '';
-  const progress = all ? `<figure><figcaption>${t.progress}</figcaption>${all.months.map((m, n) => `<div class="bar"><span>${t.months[n]}</span><span><i style="width:${m}%"></i></span><b>${num(m)}%</b></div>`).join('')}<p class="sub">${t.same}</p></figure>` : '';
+  const progress = all ? `<figure><figcaption>${t.progress}</figcaption>${bars(all.months)}<p class="sub">${t.same}</p></figure>` : '';
   const part = (title: string, list: string[]) => (list.length ? `<p class="part">${title}</p>${list.join('\n')}` : '');
+  const lead = passages.length ? `<p class="part">${t.passages}</p><p class="sub">${t.piece}</p>${passages.join('\n')}` : '';
   const title = notes.section ? t.section(sectionOf(notes.section).title(lang)) : t.title, until = `<p class="sub">${t.until(day(data.now - 89 * 86_400_000), day(data.now))}</p>`;
   const how = `<p class="sub">${t.advice}</p><p class="sub"><span class="dots key"><i class="x"></i></span> ${t.wrong} <span class="dots key second"><i></i></span> ${t.right}</p>`;
   // Most mistakes resting on one or two slips is too little to call a habit.
   const slips = mixups.flatMap((m) => m.places.map((p) => wrong(history(data, p.ayah, p.said, p.weak.flatMap(refsOf)).months.flat()))), few = slips.filter((n) => n < 3).length * 2 > slips.length ? `<p class="sub">${t.few}</p>` : '';
-  const top = notes.section ? `<h1>${title}</h1><p class="sub">${t.sum(articles.length, similars)}</p>${fixed.length ? `<p class="sub">${t.solvedSum(fixed.length)} <a href="#fixed">${t.see}</a></p>` : ''}${few}${until}${progress}${how}${part(t.mutashabih, articles.slice(0, similars))}${part(t.other, articles.slice(similars))}`
-    : `<h1>${t.headline[mood](articles.length)}</h1>${until}${progress}${table}
-<p class="part">${t.first}</p>${how}
+  const top = notes.section ? `<h1>${title}</h1><p class="sub">${t.sum(articles.length, similars)}</p>${fixed.length ? `<p class="sub">${t.solvedSum(fixed.length)} <a href="#fixed">${t.see}</a></p>` : ''}${few}${until}${progress}${lead}${how}${part(t.mutashabih, articles.slice(0, similars))}${part(t.other, articles.slice(similars))}`
+    : `<h1>${t.headline[mood](articles.length)}</h1>${until}${progress}${table}${lead}
+<p class="part">${passages.length ? t.single : t.first}</p>${how}
 ${articles.slice(0, FIRST).join('\n')}${part(t.then, articles.slice(FIRST))}`;
   const font = readFileSync(new URL('../web/AmiriQuran.woff2', import.meta.url)).toString('base64'), css = readFileSync(new URL('../web/report.css', import.meta.url), 'utf-8');
   return `<!doctype html>
@@ -265,6 +294,15 @@ function printFound(f: Found, counts?: string): string {
     if (!x.similar.length && !x.kinds.MISSED_WORDS) lines.push('      no close match found; use "look" with this word and its neighbours');
   }
   return lines.join('\n');
+}
+
+const isIn = (p: Passage, ayah: string) => p.ayahs.some((x) => x.ayah === ayah);
+/** Mix-ups inside a weak passage come sooner: fixing one there helps the ayahs around it. */
+const IN_PASSAGE = 1.5;
+const byPassage = (list: Found[], passages: Passage[]) => { const rank = (f: Found) => f.score * (passages.some((p) => isIn(p, f.ayah)) ? IN_PASSAGE : 1); return list.toSorted((a, b) => rank(b) - rank(a)); };
+function printPassages(passages: Passage[]): string {
+  const MAX = 6, share = (m: Dot[]) => (m.length ? `${Math.round((100 * wrong(m)) / m.length)}%` : 'not recited');
+  return `WEAK PASSAGES, ayahs in a row that each go wrong at least half the time: ${passages.length}${passages.length > MAX ? `, showing ${MAX}` : ''}\n${passages.slice(0, MAX).map((p) => `${p.range} (${surahName(Number(p.range.split(':')[0]), 'en')}): ${p.months.map(share).join(', then ')} in the last month. Wrong, by ayah: ${p.ayahs.map((x) => `${x.ayah.split(':')[1]} ${wrong(x.dots)} of ${x.dots.length}`).join(', ')}`).join('\n')}`;
 }
 
 function main(argv: string[]) {
@@ -296,20 +334,23 @@ function main(argv: string[]) {
   if (!data.visits.size) throw new Error('This data does not say which ayahs were recited, so there is nothing to compare. Use the export from Tarteel\'s website.');
   if (command === 'find' && part) {
     // A section recited only a few times in three months has little that went wrong three times; twice then has to do.
-    const search = (min?: number) => { const mixups = findMixups(data, min); return [...mixups, ...findStuck(data, mixups, min)].sort((a, b) => b.score - a.score); };
+    const passages = passagesOf(data, true);
+    const search = (min?: number) => { const mixups = findMixups(data, min); return byPassage([...mixups, ...findStuck(data, mixups, min)], passages); };
     const often = search(), found = often.length >= ENOUGH ? often : search(2), { all } = compare(data), count = Number(args[0] ?? 25);
     const visits = [...data.visits.values()].map((v) => v.length).sort((a, b) => a - b);
     console.log(`${part.title('en')}. Notes go in data/${file}, with "section": "${section}".`);
     console.log(`${data.visits.size} ayahs recited in three months, most of them about ${visits[visits.length >> 1]} times.${all ? ` Ayahs with a mistake, month by month: ${all.months.join('%, ')}%.` : ''}${found === often ? '' : ' Few recitations, so this also lists what went wrong only twice: call those a sign, not a habit.'}`);
+    console.log(`\n${printPassages(passages)}`);
     console.log(`\nMISTAKES THAT CAME BACK: ${found.length}, showing ${Math.min(count, found.length)}\n\n${found.slice(0, count).map((f) => printFound(f)).join('\n\n')}`);
     const solved = findSolved(everything!);
     console.log(`\nUSED TO GO WRONG, RIGHT NOW (from every recitation, not only three months): ${solved.length}, showing ${Math.min(10, solved.length)}\n\n${solved.slice(0, 10).map((f) => printFound(f, `wrong ${wrong(f.past.before)} of ${f.past.before.length} times until ${new Date(f.past.before.at(-1)!.at).toISOString().slice(0, 10)}, then right ${f.past.since.length} times in a row`)).join('\n\n')}`);
     return;
   }
   if (command === 'find') {
-    const { all, surahs } = compare(data), found = findMixups(data), count = Number(args[0] ?? 25);
+    const { all, surahs } = compare(data), passages = passagesOf(data, false), found = byPassage(findMixups(data), passages), count = Number(args[0] ?? 25);
     console.log(all ? `Ayahs with a mistake, same ayahs in all three months: ${all.months.join('%, ')}%` : 'Too few ayahs were recited in all three months to compare them.');
     if (surahs.length) console.log(surahs.map((r) => `${surahName(r.surah, 'en')} ${r.months.join('%, ')}%`).join(', '));
+    console.log(`\n${printPassages(passages)}`);
     const fixed = found.filter((f) => isNearlyFixed(f.history)), open = found.filter((f) => !fixed.includes(f));
     console.log(`\nSTILL GOING WRONG: ${open.length}, showing ${Math.min(count, open.length)}\n\n${open.slice(0, count).map((f) => printFound(f)).join('\n\n')}`);
     console.log(`\nNEARLY FIXED: ${fixed.length}\n\n${fixed.sort((a, b) => wrong(b.history.before) - wrong(a.history.before)).slice(0, 10).map((f) => printFound(f)).join('\n\n')}`);
