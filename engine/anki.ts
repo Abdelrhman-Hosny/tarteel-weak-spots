@@ -7,7 +7,8 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { BACK, CARD_CSS, DECK_NAME, FIELDS, FONT, FRONT, MODEL_NAME, noteOf } from './apkg.ts';
-import { loadCards, loadState, type CardSpec } from './store.ts';
+import { cardHash } from './cards.ts';
+import { loadCards, loadState, updateState, type CardSpec } from './store.ts';
 
 const SERVER = '@ankimcp/anki-mcp-server@0.28.1', TIMEOUT = 180_000;
 export type Call = (tool: string, args?: Record<string, unknown>) => Promise<any>;
@@ -97,6 +98,6 @@ if (import.meta.main) {
       throw new Error(`Anki did not answer (${(e as Error).message.split('\n')[0]}). Open Anki on this computer. If it is open, it needs the AnkiConnect add-on: Tools, Add-ons, Get Add-ons, code 2055492159, then restart Anki.`);
     }
     if (command === 'check') console.log('Anki is ready.');
-    else { const r = await addToAnki(kept, server.call); console.log(`In Anki, deck "${DECK_NAME}": ${r.added} added, ${r.updated} updated, ${r.unchanged} already there. Read back and correct.`); }
+    else { const r = await addToAnki(kept, server.call); updateState((s) => { for (const c of kept) s.inAnki[c.id] = cardHash(c); }); console.log(`In Anki, deck "${DECK_NAME}": ${r.added} added, ${r.updated} updated, ${r.unchanged} already there. Read back and correct.`); }
   } catch (e) { console.error((e as Error).message); process.exitCode = 1; } finally { server?.close(); }
 }

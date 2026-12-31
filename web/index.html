@@ -94,16 +94,21 @@
   </section>
 
   <section id="anki" class="page" hidden>
-    <div class="intro"><h2 class="big">Put them in Anki</h2><p id="anki-lead"></p></div>
-    <div class="panel" id="anki-panel">
-      <div class="row"><a class="button primary" id="download" href="/weak-spots.apkg" download>Download the Anki file</a></div>
-      <h3>On this computer</h3>
-      <p>Open the file. Anki starts and asks to import it: press <b>Import</b>. No Anki yet? It is free at <a href="https://apps.ankiweb.net" target="_blank" rel="noreferrer">apps.ankiweb.net</a>.</p>
-      <h3>On your phone</h3>
-      <p>Send the file to your phone and open it with <b>AnkiDroid</b> (Android, free) or <b>AnkiMobile</b> (iPhone, paid). Or import it on the computer and press Sync in both.</p>
-      <h3>Later</h3>
-      <p>Come back in a week or two with fresh data. This file always holds every card you kept. Importing it again updates them and keeps your progress in Anki.</p>
+    <div class="intro"><h2 class="big" id="anki-title">Put them in Anki</h2><p id="anki-lead"></p></div>
+    <div class="panel" id="anki-in" hidden>
+      <p>To get them on your phone, press <b>Sync</b> in Anki here, then in Anki on your phone.</p>
+      <p>Come back in a week or two with fresh data.</p>
     </div>
+    <div class="panel" id="anki-agent">
+      <p><b>Working with an AI agent?</b> Open Anki on this computer and leave it open. Your agent adds the cards for you, so there is nothing to download. This page changes when they are in.</p>
+    </div>
+    <details class="panel" id="anki-file">
+      <summary>No agent, or Anki only on your phone? Use a file</summary>
+      <div class="row"><a class="button" id="download" href="/weak-spots.apkg" download>Download the cards as a file</a></div>
+      <p><b>On a computer:</b> open the file. Anki starts and asks to import it: press <b>Import</b>. Anki is free at <a href="https://apps.ankiweb.net" target="_blank" rel="noreferrer">apps.ankiweb.net</a>.</p>
+      <p><b>On a phone:</b> send the file to your phone and open it with <b>AnkiDroid</b> (Android, free) or <b>AnkiMobile</b> (iPhone, paid).</p>
+      <p>The file always holds every card you kept. Importing it again updates them and keeps your progress. Use the file or your agent, not both, or the cards come twice.</p>
+    </details>
   </section>
 </main>
 <footer><button type="button" class="quiet" id="forget">Delete my data from this app</button><span id="forget-sure" hidden>This deletes your mistakes, cards, choices and the Tarteel sign-in from this computer. Cards already in Anki stay. <button type="button" id="forget-yes">Delete everything</button> <button type="button" id="forget-no">Cancel</button></span></footer>

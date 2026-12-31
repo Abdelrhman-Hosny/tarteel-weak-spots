@@ -50,6 +50,8 @@ export interface State {
   picks: string[];
   verdicts: Record<string, Verdict>;
   areCardsReady: boolean;
+  /** The cards added to Anki directly, with the hash of the text that went in */
+  inAnki: Record<string, string>;
   /** The import the "What to fix" page was made from */
   reportFor?: string;
   events: Partial<Record<EventName, string>>;
@@ -67,7 +69,7 @@ export const loadImported = () => read<Imported | null>('tarteel.json', null);
 export const saveImported = (v: Imported) => write('tarteel.json', v);
 export const loadCards = () => read<CardSpec[]>('cards.json', []);
 export const saveCards = (v: CardSpec[]) => write('cards.json', v, 2);
-export const loadState = (): State => ({ lang: 'en', picks: [], verdicts: {}, areCardsReady: false, events: {}, handled: {}, ...read<Partial<State>>('state.json', {}) });
+export const loadState = (): State => ({ lang: 'en', picks: [], verdicts: {}, areCardsReady: false, inAnki: {}, events: {}, handled: {}, ...read<Partial<State>>('state.json', {}) });
 export const saveState = (v: State) => write('state.json', v, 2);
 export function updateState(change: (s: State) => void): State {
   const state = loadState();

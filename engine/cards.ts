@@ -19,6 +19,7 @@ export const MAX_RECITED_LINES = 5;
 const MAX_LONG_LINES = 7;
 /** Leaves room to go on into the next ayah. */
 const MAX_WHOLE_LINES = 4.4;
+const MIN_CUE_LINES = 1.2, MAX_CUE_LINES = 2.2;
 const MAX_BOLD = 4, MAX_RULES = 3, MAX_MISTAKES = 3, MAX_AYAHS = 2, MAX_SIMILAR = 3;
 /** As on their page: up to MAX_SHOWN other places are all shown; of more, only the MAX_CLOSEST closest, and the rest are named in a line. */
 const MAX_SHOWN = 5, MAX_CLOSEST = 3, PHRASE = /^(\d+:\d+):(\d+)(?:-(\d+))?$/;
@@ -278,6 +279,12 @@ if (import.meta.main) {
   } else if (command === 'check' || command === 'ready' || command === 'keep') {
     const said = new Set((loadImported()?.mistakes ?? []).flatMap((m) => skeleton(m.said).split(' ')));
     const bad = loadCards().filter((c) => !verdicts[c.id] || verdicts[c.id].verdict !== 'drop').flatMap((c) => [...problems(c), ...(verdicts[c.id] || c.mistakes?.length ? [] : ['says nowhere what goes wrong; fill in "mistakes"']), ...typedWords(c, said).map((w) => `${w} is typed; name the word as {surah:ayah:word} instead`)].map((p) => `${c.id}: ${p}`));
+    // About a line and a half is what it takes to know where you are. Only said, not refused: the person may want it otherwise.
+    for (const c of loadCards()) {
+      if (verdicts[c.id] && verdicts[c.id].verdict !== 'fix' || !c.cue || !INDEX.has(c.cue[0]) || !INDEX.has(c.cue[1])) continue;
+      const lines = lineCount(indexOf(c.cue[0]), indexOf(c.cue[1]));
+      if (lines < MIN_CUE_LINES || lines > MAX_CUE_LINES) console.log(`${c.id}: the front shows ${lines.toFixed(1)} lines; about 1.5 is right unless they asked for something else`);
+    }
     if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
     if (command !== 'check') {
       const isOpen = (c: CardSpec) => !['keep', 'drop'].includes(verdicts[c.id]?.verdict), all = loadCards();

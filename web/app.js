@@ -279,7 +279,13 @@ document.addEventListener('keydown', (e) => {
 });
 
 // 5. Anki
-function renderAnki() { $('anki-lead').textContent = `${plural(kept().length, 'card')} you kept, in one file.`; }
+function renderAnki() {
+  const waiting = kept().filter((c) => !c.isInAnki).length, areIn = !waiting;
+  $('anki-title').textContent = areIn ? 'Your cards are in Anki' : 'Put them in Anki';
+  $('anki-lead').textContent = areIn ? `${plural(kept().length, 'card')} in the deck "Quran::Weak spots".` : `${plural(waiting, 'card')} you kept ${waiting === 1 ? 'is' : 'are'} not in Anki yet.`;
+  $('anki-in').hidden = !areIn;
+  $('anki-agent').hidden = $('anki-file').hidden = areIn;
+}
 
 $('forget').onclick = () => { $('forget-sure').hidden = false; $('forget').hidden = true; $('forget-no').focus(); };
 $('forget-no').onclick = () => { $('forget-sure').hidden = true; $('forget').hidden = false; };

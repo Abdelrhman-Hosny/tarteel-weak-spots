@@ -7,6 +7,7 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sampleZip } from './sample.ts';
 
+const { updateState } = await import('../engine/store.ts');
 const PORT = 4391, URL_ = `http://localhost:${PORT}`;
 const server = spawn(process.execPath, [fileURLToPath(new URL('../engine/server.ts', import.meta.url)), '--port', String(PORT), '--no-open'], { env: process.env });
 before(() => new Promise<void>((r) => server.stdout.on('data', () => r())));
@@ -44,6 +45,9 @@ test('from the file to the Anki deck, and then forgotten', async () => {
   assert.equal((await send('PUT', `/api/verdicts/${card.id}`, { verdict: 'keep', hash: 'old' })).status, 409);
   assert.equal((await send('PUT', `/api/verdicts/${card.id}`, { verdict: 'keep', hash: card.hash })).status, 200);
   assert.equal((await send('GET', '/weak-spots.apkg')).status, 200);
+  assert.equal((await state()).cards[0].isInAnki, false);
+  updateState((s) => { s.inAnki[card.id] = card.hash; });
+  assert.equal((await state()).cards[0].isInAnki, true, 'the page stops offering the file');
   assert.equal((await (await send('GET', '/api/spots')).json()).spots.length, 0, 'a spot with a fresh card is not offered again');
   for (const name of ['section-2.142-252.json', 'section-2.142-252.html']) writeFileSync(join(process.env.TARTEEL_DATA_DIR!, name), 'x');
   await send('POST', '/api/forget');
