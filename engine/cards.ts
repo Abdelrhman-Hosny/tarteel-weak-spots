@@ -1,5 +1,5 @@
 // Card specs (data/cards.json) and how they become a front and a back. A spec names words; the ayah text is filled in from quran/.
-// Run: node engine/cards.ts pick 6:121:17 ...  draft a card for each of these weak spots (1 to 5, from analyze.ts), as if picked in the app
+// Run: node engine/cards.ts pick 6:121:17 ...  draft a card for each of these weak spots (1 to 5, from analyze.ts)
 //      node engine/cards.ts draft            draft a card for every pick that has none yet
 //      node engine/cards.ts show [id ...]    print cards with their evidence, so the agent can improve them
 //      node engine/cards.ts check            list problems in data/cards.json

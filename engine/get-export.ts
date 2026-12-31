@@ -22,7 +22,7 @@ async function openBrowser(): Promise<BrowserContext> {
       if (!/not found|isn't installed|doesn't exist|Executable/i.test((e as Error).message)) throw e;
     }
   }
-  throw new ImportError('Chrome or Edge is needed for this. Without them, follow "Do it myself" on the guide page.');
+  throw new ImportError('Chrome or Edge is needed for this. Without them, they can download the export themselves from tarteel.ai/export-data.');
 }
 
 async function waitForSignIn(page: Page) {

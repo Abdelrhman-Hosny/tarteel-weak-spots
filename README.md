@@ -47,7 +47,7 @@ You need [Node.js](https://nodejs.org) 22.18 or newer, and an AI agent that can 
 2. Open the folder in your agent.
 3. Type `/weak-spots`, or just say "show me my weak spots from Tarteel".
 
-Your agent opens the app in your browser and goes through it with you:
+Everything happens in the chat with your agent. A browser page opens only to read your results, to review Anki cards and to set up Anki.
 
 1. **Your data.** Your agent checks which computer you have:
    - **A Mac with an Apple chip (M1 or newer):** it helps you install the free [Tarteel app](https://apps.apple.com/app/id1391009396) if you don't have it. You sign in there, press Allow when your Mac asks, and your mistakes are read from the app.
@@ -58,13 +58,11 @@ Come back in a few weeks with new data to see what changed.
 
 ## Anki cards
 
-`/weak-spots-anki` drafts a few cards and asks if you want to review them. If you do, you press Keep, Fix, Drop or Comment on each one in the browser. Then the cards you keep are added to the deck "Quran::Weak spots".
+`/weak-spots-anki` asks which surah you want cards from, or picks for you. It drafts a few and asks if you want to review them. If you do, you press Keep, Fix, Drop or Comment on each one in the browser. Then the cards you keep are added to the deck "Quran::Weak spots".
 
 For that, Anki must be open on your computer, with the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on: in Anki, **Tools**, **Add-ons**, **Get Add-ons**, code `2055492159`, then restart Anki. The cards go in through the open-source [Anki MCP server](https://github.com/ankimcp/anki-mcp-server), which is downloaded the first time. Cards that are already there are updated and keep their progress; nothing is ever deleted.
 
-Only use Anki on your phone? Download the cards as one file from the app and open it there.
-
-Without an agent, run `npm install` and `npm start`. You get the Anki cards with simpler notes, but not the page: its hints need one.
+Only use Anki on your phone? Download the cards as one file from the Anki page and open it there.
 
 ## Your data
 
@@ -75,12 +73,12 @@ Without an agent, run `npm install` and `npm start`. You get the Anki cards with
 - On a Mac, the Tarteel app's data is only read, never changed.
 - You type your password in Tarteel's own app or page, and it is never read here. The website sign-in is remembered in `data/browser`, so do not share the `data` folder.
 - The mistakes your agent reads are sent to the company behind it (Anthropic for Claude, Google for Gemini) as part of your chat, like anything else you show it.
-- "Delete my data from this app", at the bottom of every page, removes all of it.
+- Say "delete my Tarteel data" and your agent removes all of it from this computer. Cards already in Anki stay.
 
 ## Good to know
 
 - Slips you corrected yourself while reciting count too: they still show a weak spot. The export from Tarteel's website also contains mistakes you deleted afterwards, without marking them; the Mac app's data leaves those out. To keep out chance slips, something must go wrong in at least 3 sessions within 90 days to count.
-- The ayah text and the counts come from the app. The meanings come from a published source. The hints are written by the AI, so check them if something reads wrong.
+- The ayah text and the counts come from the code, not from the AI. The meanings come from a published source. The hints are written by the AI, so check them if something reads wrong.
 - Add the cards either directly or with the downloaded file, not both, or you get them twice. Doing the same again updates your cards and keeps your progress.
 
 ## Credits

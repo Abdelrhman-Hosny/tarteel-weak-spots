@@ -2,7 +2,7 @@
 // Run: node engine/analyze.ts [count]      (prints the top weak spots with their evidence)
 import { sectionOf, takeSection } from './section.ts';
 import { findSimilar, type Match } from './similar.ts';
-import { INDEX, WORDS, lineCount, skeleton, textOf, AYAHS } from './quran.ts';
+import { INDEX, WORDS, lineCount, skeleton, surahName, textOf, AYAHS } from './quran.ts';
 import { loadCards, loadImported, loadState, type CardSpec, type Imported, type MistakeKind, type State } from './store.ts';
 
 const DAY = 86_400_000;
@@ -130,6 +130,8 @@ if (import.meta.main) {
   }
   const { section, args } = takeSection(process.argv.slice(2)), has = section === undefined ? () => true : sectionOf(section).has;
   const spots = analyze(imported, loadCards(), loadState()).filter((s) => s.ayahs.some((a) => has(`${s.surah}:${a}`)));
-  console.log(`${spots.length} weak spots in the last ${WINDOW_DAYS} days\n`);
+  const bySurah = [...Map.groupBy(spots.filter((s) => !s.cardId || s.sinceCard! >= 2), (s) => s.surah)].map(([n, list]) => [n, list.length]).sort((a, b) => b[1] - a[1]);
+  console.log(`${spots.length} weak spots in the last ${WINDOW_DAYS} days`);
+  console.log(`Without a card, by surah: ${bySurah.map(([n, count]) => `${surahName(n, 'en')} (${n}) ${count}`).join(', ') || 'none'}\n`);
   for (const s of spots.slice(0, Number(args[0] ?? 10))) console.log(printSpot(withSimilar(s)) + '\n');
 }

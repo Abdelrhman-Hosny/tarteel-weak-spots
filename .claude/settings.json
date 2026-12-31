@@ -15,7 +15,7 @@
       "Edit(data/what-to-fix.json)",
       "Edit(data/section-*.json)",
       "Bash(node engine/anki.ts check)",
-      "Bash(open data/section-*.html)"
+      "Bash(node engine/import.ts:*)"
     ]
   }
 }

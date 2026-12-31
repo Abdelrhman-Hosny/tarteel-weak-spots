@@ -4,15 +4,17 @@
 //      node engine/report.ts look "<words>" ...  every place in the Quran with these words (check each "only here" with this)
 //      node engine/report.ts read 10:93-96       ayahs with their word numbers
 //      node engine/report.ts build               checks the notes, adds what each ayah means from a published work, and writes data/what-to-fix.html
+//      node engine/report.ts open                opens that page in their browser
 // One section, with its own notes and page in data/ ("find" prints their names):
 //      node engine/report.ts find 25 --section 2:142-252   (or 7, 78-114, 2:142-3:92, juz 30, pages 50-60)
 //      node engine/report.ts build --section 2:142-252
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { change, compare, findMixups, findPassages, findSolved, findStuck, history, isNearlyFixed, isSolved, past, prepare, trend, weakRefs, wrong, type Data, type Dot, type History, type Mixup as Found, type Passage, type Rate } from './mixups.ts';
 import { AYAHS, INDEX, WORDS, arabicDigits, surahName, textOf } from './quran.ts';
+import { openInBrowser } from './open.ts';
 import { sectionOf, takeSection } from './section.ts';
 import { findPhrase } from './similar.ts';
-import { dataPath, loadImported, updateState, type Imported, type Meaning } from './store.ts';
+import { dataPath, loadImported, type Imported, type Meaning } from './store.ts';
 import { meanings } from './tafsir.ts';
 
 /** An ayah that goes wrong. `said`: the wrong words as `find` prints them. `from`: the same words in the Quran, where they do belong. */
@@ -333,10 +335,17 @@ async function main(argv: string[]) {
     for (const a of args.flatMap(ayahRange)) console.log(`${a}: ${numbered(INDEX.get(`${a}:1`)!, lastWord(a))}`);
     return;
   }
-  if (command !== 'find' && command !== 'build') throw new Error('Usage: node engine/report.ts find [count] | look "<words>" ... | read 10:93-96 | build   (find and build also take --section 2:142-252)');
+  const base = part ? `section-${part.slug}` : 'what-to-fix', file = `${base}.json`;
+  if (command === 'open') {
+    const page = dataPath(`${base}.html`);
+    if (!existsSync(page)) throw new Error('This page is not built yet.');
+    openInBrowser(page);
+    console.log(`Opened ${page}`);
+    return;
+  }
+  if (command !== 'find' && command !== 'build') throw new Error('Usage: node engine/report.ts find [count] | look "<words>" ... | read 10:93-96 | build | open   (find, build and open also take --section 2:142-252)');
   const imported = loadImported();
   if (!imported) throw new Error('No Tarteel data yet. Import an export first.');
-  const base = part ? `section-${part.slug}` : 'what-to-fix', file = `${base}.json`;
   if (command === 'build' && !existsSync(dataPath(file))) throw new Error(`Write data/${file} first.`);
   const notes = command === 'build' ? JSON.parse(readFileSync(dataPath(file), 'utf-8')) as Notes : undefined;
   if (notes && part && sectionOf(notes.section ?? '').slug !== part.slug) throw new Error(`data/${file} needs "section": "${section}"`);
@@ -372,7 +381,6 @@ async function main(argv: string[]) {
   if (wrongs.length) throw new Error(`Fix these in data/${file}, then build again:\n${wrongs.map((p) => `- ${p}`).join('\n')}`);
   const known = await meanings(explainedAyahs(notes!), notes!.lang).catch((e: Error) => { console.log(`The meanings could not be fetched (${e.message}), so the page has none. Build it again later to add them.`); return []; });
   writeFileSync(dataPath(`${base}.html`), render(notes!, data, everything, known));
-  if (!part) updateState((s) => { s.reportFor = imported.importedAt; });
   console.log(`Built ${dataPath(`${base}.html`)}`);
 }
 if (import.meta.main) {

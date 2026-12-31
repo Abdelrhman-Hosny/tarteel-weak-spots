@@ -12,69 +12,19 @@
   <div class="bar-inner">
     <h1>Tarteel Weak Spots</h1>
     <nav id="steps" aria-label="Steps">
-      <a href="#start"><span class="n">1</span>Your data</a>
-      <a href="#fix"><span class="n">2</span>What to fix</a>
-      <a href="#spots"><span class="n">3</span>Cards</a>
-      <a href="#review"><span class="n">4</span>Review</a>
-      <a href="#anki"><span class="n">5</span>Anki</a>
+      <a href="#review">Review</a>
+      <a href="#anki">Anki</a>
     </nav>
   </div>
   <p id="error" role="alert" hidden></p>
 </header>
 <main>
-  <section id="start" class="page" hidden>
-    <div class="intro">
-      <h2 class="big">See what you keep getting wrong, and how to fix it</h2>
-      <p>Your AI agent goes through your last three months in Tarteel. You get one page with the mix-ups that keep coming back, the similar ayahs behind them, and a hint for each. Anki cards are there if you want them.</p>
-    </div>
-    <div class="panel" id="have-data" hidden></div>
-    <div class="panel" id="get-data">
-      <h2 id="get-title">First, I need your mistakes from Tarteel</h2>
-      <p class="privacy"><b>Your data stays on this computer.</b> There is no account and no server, and it is not shared with other people. The mistakes your AI agent reads to help you become part of your chat with it, like anything else you show it.</p>
-      <div id="way-mac" hidden>
-        <p>You are on a Mac, so your mistakes can come straight from the Tarteel app.</p>
-        <ol class="howto">
-          <li id="mac-install">Install <b>Tarteel</b> from the App Store. It is free, and it is the same app as on your phone. The App Store opens by itself.</li>
-          <li>Tarteel opens. If it asks, sign in with the account you recite with, and leave it open so your recitations can load.</li>
-          <li>Your Mac asks if the app your AI agent runs in may access data from other apps. Press <b>Allow</b>. The data is only read, never changed.</li>
-        </ol>
-        <div class="row"><button type="button" class="primary" id="fetch-mac">Get it from the app</button></div>
-      </div>
-      <details id="way-web"><summary id="web-title">Get it from Tarteel's website instead</summary>
-      <p>Tarteel lets you download your own data. It works with a free or a paid account, on any phone.</p>
-      <div class="row"><button type="button" id="fetch">Get it for me</button></div>
-      <p class="hint">A new browser window opens on Tarteel's website. You sign in there yourself; I never see your password. Then I ask Tarteel for your sessions and mistakes only, wait for the file and bring it in. It usually takes a few minutes. Needs Chrome or Edge.</p>
-      <details id="myself"><summary>I'd rather do it myself</summary>
-        <ol class="howto">
-          <li>Open <a href="https://tarteel.ai/export-data" target="_blank" rel="noreferrer">tarteel.ai/export-data</a> on this computer or your phone, and sign in.</li>
-          <li>Press <b>Request new export</b>. Leave only <b>Quran engagement</b> ticked, then press <b>Request export</b>.</li>
-          <li>Wait a few minutes and open the page again. When it says <b>Ready</b>, press <b>Download</b>.</li>
-          <li>Put the downloaded file here. If it is on your phone, send it to this computer first. No need to open or unzip it.</li>
-        </ol>
-        <label class="drop" id="drop"><input type="file" id="file" accept=".zip"><span id="drop-text"><b>Choose the file</b> or drop it here</span></label>
-      </details>
-      </details>
-      <ol id="fetch-log" aria-live="polite" hidden></ol>
-      <div class="row"><button type="button" id="stop-fetch" hidden>Stop</button></div>
-    </div>
-  </section>
-
-  <section id="fix" class="page" hidden>
-    <div class="intro"><h2 class="big">What to fix</h2><p id="fix-lead"></p></div>
-    <div class="panel">
-      <div class="row"><a class="button primary" id="open-report" href="/what-to-fix" target="_blank">Open my page</a><button type="button" id="to-spots">Make Anki cards too</button></div>
-      <p class="hint" id="fix-hint"></p>
-    </div>
-  </section>
-
-  <section id="spots" class="page" hidden>
-    <div class="intro"><h2 class="big">Pick spots for Anki cards</h2><p id="spots-lead"></p></div>
-    <div id="spot-list" class="list"></div>
-    <div class="dock" id="pick-bar"><span id="pick-count"></span><button type="button" class="primary" id="make">Make cards</button></div>
-  </section>
-
   <section id="review" class="page" hidden>
     <div class="intro"><h2 class="big">Review the cards</h2><p id="review-lead"></p></div>
+    <div class="panel" id="empty" hidden>
+      <h2>No cards yet</h2>
+      <p>Ask your agent for them, for example: <b>make Anki cards from what I get wrong in Al-Ma'idah</b>. They show up here when they are ready.</p>
+    </div>
     <div class="tools" id="review-tools">
       <span class="progress" id="progress"></span>
       <button type="button" id="mode" aria-pressed="false"><kbd>f</kbd>One at a time</button>
@@ -85,8 +35,6 @@
     <div class="panel" id="preparing" hidden>
       <h2>Your agent is checking the cards</h2>
       <p>The first drafts are ready. Your agent is now reading them against your mistakes, tidying the notes and checking the similar ayahs. This page updates by itself.</p>
-      <div class="row"><button type="button" id="show-drafts">Show the drafts now</button></div>
-      <p class="hint">No AI agent, or nothing happens? The drafts are fine to use as they are.</p>
     </div>
     <div id="card-list" class="list"></div>
     <details id="earlier" hidden><summary>Earlier cards</summary><div id="earlier-list" class="list"></div></details>
@@ -99,19 +47,24 @@
       <p>To get them on your phone, press <b>Sync</b> in Anki here, then in Anki on your phone.</p>
       <p>Come back in a week or two with fresh data.</p>
     </div>
-    <div class="panel" id="anki-agent">
-      <p><b>Working with an AI agent?</b> Open Anki on this computer and leave it open. Your agent adds the cards for you, so there is nothing to download. This page changes when they are in.</p>
+    <div class="panel" id="anki-setup">
+      <h2>Set up Anki, once</h2>
+      <ol class="howto">
+        <li>Install Anki on this computer. It is free at <a href="https://apps.ankiweb.net" target="_blank" rel="noreferrer">apps.ankiweb.net</a>.</li>
+        <li>In Anki, press <b>Tools</b>, <b>Add-ons</b>, <b>Get Add-ons</b>. Paste the code <b>2055492159</b> and press <b>OK</b>. This lets your agent add the cards.</li>
+        <li>Close Anki, open it again and leave it open.</li>
+        <li>Tell your agent: <b>Anki is ready</b>. It adds the cards for you.</li>
+      </ol>
     </div>
     <details class="panel" id="anki-file">
-      <summary>No agent, or Anki only on your phone? Use a file</summary>
+      <summary>Anki only on your phone? Use a file</summary>
       <div class="row"><a class="button" id="download" href="/weak-spots.apkg" download>Download the cards as a file</a></div>
-      <p><b>On a computer:</b> open the file. Anki starts and asks to import it: press <b>Import</b>. Anki is free at <a href="https://apps.ankiweb.net" target="_blank" rel="noreferrer">apps.ankiweb.net</a>.</p>
+      <p><b>On a computer:</b> open the file. Anki starts and asks to import it: press <b>Import</b>.</p>
       <p><b>On a phone:</b> send the file to your phone and open it with <b>AnkiDroid</b> (Android, free) or <b>AnkiMobile</b> (iPhone, paid).</p>
       <p>The file always holds every card you kept. Importing it again updates them and keeps your progress. Use the file or your agent, not both, or the cards come twice.</p>
     </details>
   </section>
 </main>
-<footer><button type="button" class="quiet" id="forget">Delete my data from this app</button><span id="forget-sure" hidden>This deletes your mistakes, cards, choices and the Tarteel sign-in from this computer. Cards already in Anki stay. <button type="button" id="forget-yes">Delete everything</button> <button type="button" id="forget-no">Cancel</button></span></footer>
 <dialog class="keys" aria-labelledby="keys-title">
   <h2 id="keys-title">Keyboard shortcuts</h2>
   <dl>

@@ -52,12 +52,10 @@ export interface State {
   areCardsReady: boolean;
   /** The cards added to Anki directly, with the hash of the text that went in */
   inAnki: Record<string, string>;
-  /** The import the "What to fix" page was made from */
-  reportFor?: string;
   events: Partial<Record<EventName, string>>;
   handled: Partial<Record<EventName, string>>;
 }
-export type EventName = 'imported' | 'picked' | 'reviewed';
+export type EventName = 'imported' | 'reviewed';
 
 const read = <T>(name: string, empty: T): T => (existsSync(dataPath(name)) ? JSON.parse(readFileSync(dataPath(name), 'utf-8')) : empty);
 function write(name: string, value: unknown, indent?: number) {

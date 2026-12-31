@@ -17,13 +17,13 @@ First message, before any command, in your own words and in their language:
 
 If `data/state.json` exists they have been here before: skip the welcome and carry on where they left off.
 
-## 2. Open the app
+## 2. Get ready
 - `node --version` must be 22.18 or newer. If it is missing or older, help them install it from nodejs.org.
 - `npm install` if `node_modules` is missing.
-- Run `node engine/server.ts` in the background. It opens http://localhost:4330/. If the port is busy, the app is probably open already.
+- Everything happens here in the chat. The browser is only for reading the finished page, and for reviewing cards and setting up Anki.
 
 ## 3. Get the data
-Check which way fits this computer: `node engine/get-mac.ts check`. Then tell them what will happen and start it, unless they already pressed the button on the page: use one, not both. Run it in the background, pass on each line it prints in your own words, and wait for DONE.
+Check which way fits this computer: `node engine/get-mac.ts check`. Then tell them what will happen and start it. Run it in the background, pass on each line it prints in your own words, and wait for DONE.
 
 **MAC: from the Tarteel app.** `node engine/get-mac.ts`. Before it starts, tell them the three things they do themselves:
 1. INSTALL: if Tarteel is not on this Mac, the App Store opens. They press Get.
@@ -32,9 +32,9 @@ Check which way fits this computer: `node engine/get-mac.ts check`. Then tell th
 
 At DONE, tell them how many sessions it found and from when to when, and ask if that looks right. A newly installed app may not have loaded the whole history. If it looks short, let them leave Tarteel open and run it again, or use the website.
 
-**WEBSITE: every other computer,** and Macs where the app does not work out. `node engine/get-export.ts`. At SIGN IN, tell them to sign in in the new window. Tarteel usually needs a few minutes to prepare the file. If it fails, say what it printed in plain words and point them to "I'd rather do it myself" on the page.
+**WEBSITE: every other computer,** and Macs where the app does not work out. `node engine/get-export.ts`. At SIGN IN, tell them to sign in in the new window. Tarteel usually needs a few minutes to prepare the file. If it fails, say what it printed in plain words and let them do it themselves: open https://tarteel.ai/export-data on any device and sign in, press Request new export, leave only Quran engagement ticked, press Request export, wait a few minutes, open the page again and press Download. When the zip is on this computer, run `node engine/import.ts <the file>`.
 
-If they pressed a button on the page instead, run `node engine/wait.ts imported` in the background.
+If they ever want their data gone, ask once if they are sure, then run `node engine/forget.ts yes`. It deletes their mistakes, cards, pages and Tarteel sign-in from this computer; cards already in Anki stay.
 
 ## 4. Choose the mix-ups
 `node engine/report.ts find` lists what still goes wrong and what is nearly fixed. It covers the last three months, month by month; older mistakes are left out because people change.
@@ -79,10 +79,10 @@ Write `data/what-to-fix.json`:
 
 `node engine/report.ts build` checks the notes and writes the page. Fix what it reports and run it again. It adds the counts, dots, percentages and full ayahs by itself: do not write numbers about their recitation into the notes.
 
-Before you show it, open http://localhost:4330/what-to-fix yourself if you have a browser, and read it as they would.
+Before you show it, open `data/what-to-fix.html` yourself if you have a browser, and read it as they would.
 
 ## 6. Show it
-Tell them the page is ready at http://localhost:4330/what-to-fix (also saved as `data/what-to-fix.html`), and in two or three sentences what stands out: what got better, and which one to start with. Say that you wrote the hints, so they should tell you if one reads wrong; the meanings are copied from the source named at the end of the page. When a trend rests on a handful of recitations, call it a sign and not a fact.
+`node engine/report.ts open` opens the page in their browser. Tell them in the chat, in two or three sentences, what stands out: what got better, and which one to start with. Say that you wrote the hints, so they should tell you if one reads wrong; the meanings are copied from the source named at the end of the page. When a trend rests on a handful of recitations, call it a sign and not a fact.
 
 Keep the balance when they ask for changes: enough numbers to make them want to fix it, and always a way to fix it. The page is not a dashboard, and not a place to practise.
 
