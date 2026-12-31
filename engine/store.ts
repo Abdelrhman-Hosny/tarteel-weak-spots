@@ -25,6 +25,9 @@ export interface CardSpec {
   /** [first, last] word to recite */
   recite: [string, string];
   weak: string[];
+  /** What goes wrong, said first on the back. `right`: the right words, 6:121:17 or 6:121:17-19. `said`: what they say instead, copied from the
+   * evidence or named as {surah:ayah:word}; left out when they get stuck there or skip it. */
+  mistakes?: { right: string; said?: string }[];
   /** Lines on the back. {6:121:17} or {6:121:17-19} becomes the bold mushaf words. */
   rules: string[];
   similar: SimilarAyah[];

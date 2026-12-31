@@ -12,7 +12,7 @@ import { loadCards, loadImported, loadState, saveCards, updateState, type CardSp
 
 type Lang = State['lang'];
 export const MAX_RECITED_LINES = 5;
-const MAX_BOLD = 4, MAX_RULES = 3, MAX_SIMILAR = 3;
+const MAX_BOLD = 4, MAX_RULES = 3, MAX_MISTAKES = 3, MAX_SIMILAR = 3;
 
 /** The word index to begin at: the natural pause closest to one line before `first`, never leaving the surah. */
 function startBefore(first: number, limit: number, ideal: number): number {
@@ -58,23 +58,26 @@ export function draftCard(spot: WeakSpot, id: string, batch: number, lang: Lang)
   const { cue, recite } = planSpan(at[0], at.at(-1)!);
   const seen = new Set<string>(), similar: CardSpec['similar'] = [];
   const rules = weak.slice(0, MAX_RULES).toSorted((a, b) => indexOf(a.ref) - indexOf(b.ref)).map((w) => {
-    const [, ayah] = w.ref.split(':'), said = w.said.find((s) => s.sessions >= 2);
+    const [, ayah] = w.ref.split(':');
     if (lang === 'ar') {
       const times = (n: number) => `${arabicDigits(n)} ${n >= 3 && n <= 10 ? 'جلسات' : 'جلسة'}`;
-      const parts = [said && `لا: ${said.text}`, w.peeks >= 2 ? `نظرت إليها في ${w.peeks === 2 ? 'جلستين' : times(w.peeks)}` : `أخطأت فيها في ${times(w.sessions)}`].filter(Boolean);
-      return `${arabicDigits(ayah)}: {${w.ref}}، ${parts.join('، ')}`;
+      return `${arabicDigits(ayah)}: {${w.ref}}، ${w.peeks >= 2 ? `نظرت إليها في ${w.peeks === 2 ? 'جلستين' : times(w.peeks)}` : `أخطأت فيها في ${times(w.sessions)}`}`;
     }
-    return `Ayah ${ayah}: {${w.ref}}${said ? `, not ${said.text}` : ''} (${w.peeks >= 2 ? `peeked in ${w.peeks} sessions` : `missed in ${w.sessions} sessions`})`;
+    return `Ayah ${ayah}: {${w.ref}} (${w.peeks >= 2 ? `peeked in ${w.peeks} sessions` : `missed in ${w.sessions} sessions`})`;
+  });
+  const mistakes = weak.slice(0, MAX_MISTAKES).toSorted((a, b) => indexOf(a.ref) - indexOf(b.ref)).map((w) => {
+    const said = w.said.find((s) => s.sessions >= 2);
+    return { right: w.ref, ...(said ? { said: said.text } : {}) };
   });
   for (const w of weak) for (const s of w.said) {
     if (similar.length >= MAX_SIMILAR || !s.similar.length || s.similar.length > 3) continue;
     const m = s.similar[0];
     if (seen.has(m.from)) continue;
     seen.add(m.from);
-    similar.push({ from: m.from, to: m.to, note: lang === 'ar' ? `قلتَ: ${s.text}، وهي في:` : `You said ${s.text}, which belongs to:` });
+    similar.push({ from: m.from, to: m.to, note: lang === 'ar' ? `${s.text}، في:` : `${s.text} belongs to:` });
   }
   const refs = ([a, b]: [number, number]): [string, string] => [WORDS[a].ref, WORDS[b].ref];
-  return { id, batch, createdAt: new Date().toISOString(), spot: spot.id, lang, cue: cue && refs(cue), recite: refs(recite), weak: weak.map((w) => w.ref), rules, similar };
+  return { id, batch, createdAt: new Date().toISOString(), spot: spot.id, lang, cue: cue && refs(cue), recite: refs(recite), weak: weak.map((w) => w.ref), mistakes, rules, similar };
 }
 
 const PLACE = /\{(\d+:\d+:\d+)(?:-(\d+))?\}/g;
@@ -94,12 +97,21 @@ export function render(card: CardSpec): Rendered {
     ? `سورة ${name}: أكمل إلى ${isWhole ? 'آخر' : isOpening ? 'أول' : 'وسط'} الآية ${n}`
     : `Surah ${name}: continue to the ${isWhole ? 'end' : isOpening ? 'start' : 'middle'} of ayah ${n}`;
   const cue = card.cue ? `${textOf(indexOf(card.cue[0]), indexOf(card.cue[1]))} ...` : lang === 'ar' ? 'من أول السورة ...' : 'From the start of the surah ...';
-  const rules = card.rules.map((r) => r.replace(PLACE, (_, from: string, to?: string) => {
+  const words = (line: string, mark: string) => line.replace(PLACE, (_, from: string, to?: string) => {
     const a = indexOf(from), b = to ? indexOf(from.replace(/\d+$/, to)) : a;
-    return `**${textOf(a, b).replace(/ ?[\u06D6-\u06DC]+$/, '')}**`;
-  }));
+    return `${mark}${textOf(a, b).replace(/ ?[\u06D6-\u06DC]+$/, '')}${mark}`;
+  });
+  const rules = card.rules.map((r) => words(r, '**'));
+  // Only the right words are colored, so the eye does not learn the wrong ones.
+  const ayahOf = (ref: string) => ref.split(':')[1], isOneAyah = new Set((card.mistakes ?? []).map((m) => ayahOf(m.right))).size < 2;
+  const mistakes = (card.mistakes ?? []).map((m) => {
+    const at = isOneAyah ? '' : lang === 'ar' ? `${arabicDigits(ayahOf(m.right))}: ` : `Ayah ${ayahOf(m.right)}: `;
+    const right = words(`{${m.right}}`, '**'), said = m.said && words(m.said, '');
+    if (lang === 'ar') return said ? `✗ ${at}تقول: ${said}، والصواب: ${right}` : `✗ ${at}تتوقف أو تخطئ عند: ${right}`;
+    return said ? `✗ ${at}You say ${said}. It is ${right}` : `✗ ${at}You get stuck or slip at ${right}`;
+  });
   const more = card.similar.flatMap((s) => [...(s.note ? [s.note] : []), cite(s.from, s.to, lang)]);
-  return { front: `${title}\n\n${cue}`, answer: textOf(start, end, new Set(card.weak)), back: rules.join('\n'), more: more.join('\n') };
+  return { front: `${title}\n\n${cue}`, answer: textOf(start, end, new Set(card.weak)), back: [...mistakes, ...rules].join('\n'), more: more.join('\n') };
 }
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 /** In a line with English, each Arabic piece is a block with its own direction. Without it, "114 has X. 164 has Y" shows the 164 on the wrong side of X,
@@ -121,7 +133,9 @@ export function problems(card: CardSpec): string[] {
     const from = place(s.from), to = place(s.to);
     if (from !== undefined && to !== undefined && (to < from || lineCount(from, to) > 2)) out.push(`similar ${s.from} to ${s.to} is backwards or longer than 2 lines`);
   }
-  for (const r of card.rules) {
+  if ((card.mistakes?.length ?? 0) > MAX_MISTAKES) out.push(`names more than ${MAX_MISTAKES} mistakes`);
+  for (const m of card.mistakes ?? []) if (!/^\d+:\d+:\d+(-\d+)?$/.test(m.right)) out.push(`mistakes: "right" must be words like 6:121:17 or 6:121:17-19, not "${m.right}"`);
+  for (const r of [...card.rules, ...(card.mistakes ?? []).flatMap((m) => [`{${m.right}}`, m.said ?? ''])]) {
     for (const [, from, to] of r.matchAll(PLACE)) { place(from); if (to) place(from.replace(/\d+$/, to)); }
     if (/[\u06D6-\u06ED\u0671]/.test(r.replace(PLACE, ''))) out.push('a rule has typed mushaf text; name the words as {surah:ayah:word} instead');
   }
@@ -137,8 +151,7 @@ export function problems(card: CardSpec): string[] {
 
 /** Quran words typed by hand in an English card. What the person said may be typed: Tarteel's own record of it is the only source. */
 export function typedWords(card: CardSpec, said: Set<string>): string[] {
-  if (card.lang === 'ar') return [];
-  return [...card.rules, ...card.similar.map((s) => s.note ?? ''), card.reply ?? ''].flatMap((t) => t.replace(PLACE, '').match(/[\u0621-\u0652\u0670\u0671]{2,}/g) ?? [])
+  return [...(card.mistakes ?? []).map((m) => m.said ?? ''), ...(card.lang === 'ar' ? [] : [...card.rules, ...card.similar.map((s) => s.note ?? ''), card.reply ?? ''])].flatMap((t) => t.replace(PLACE, '').match(/[\u0621-\u0652\u0670\u0671]{2,}/g) ?? [])
     .filter((w) => skeleton(w).length > 1 && !said.has(skeleton(w)));
 }
 
@@ -192,7 +205,7 @@ if (import.meta.main) {
     }
   } else if (command === 'check' || command === 'ready' || command === 'keep') {
     const said = new Set((loadImported()?.mistakes ?? []).flatMap((m) => skeleton(m.said).split(' ')));
-    const bad = loadCards().filter((c) => !verdicts[c.id] || verdicts[c.id].verdict !== 'drop').flatMap((c) => [...problems(c), ...typedWords(c, said).map((w) => `${w} is typed; name the word as {surah:ayah:word} instead`)].map((p) => `${c.id}: ${p}`));
+    const bad = loadCards().filter((c) => !verdicts[c.id] || verdicts[c.id].verdict !== 'drop').flatMap((c) => [...problems(c), ...(verdicts[c.id] || c.mistakes?.length ? [] : ['says nowhere what goes wrong; fill in "mistakes"']), ...typedWords(c, said).map((w) => `${w} is typed; name the word as {surah:ayah:word} instead`)].map((p) => `${c.id}: ${p}`));
     if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
     if (command === 'ready') updateState((s) => { s.areCardsReady = true; });
     const undecided = command === 'keep' ? loadCards().filter((c) => !verdicts[c.id]) : [];
