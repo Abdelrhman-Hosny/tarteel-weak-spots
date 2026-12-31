@@ -1,5 +1,5 @@
 // The Quran text (quran/quran.json) and the helpers that read it. A word is named "surah:ayah:word", counting mushaf words from 1;
-// the last word of every ayah is its number. All ayah text on a card comes from here, never from Claude or from Tarteel's transcript.
+// the last word of every ayah is its number. All ayah text on a card comes from here, never from the AI agent or from Tarteel's transcript.
 import { readFileSync } from 'node:fs';
 
 type Word = [mushaf: string, page: number, line: number, modern: string];

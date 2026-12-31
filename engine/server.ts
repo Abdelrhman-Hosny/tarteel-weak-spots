@@ -37,7 +37,7 @@ function imported(state: State) {
   return cache.imported;
 }
 
-// The two buttons run the same scripts Claude can run; the page shows what they say.
+// The two buttons run the same scripts the agent can run; the page shows what they say.
 let fetching: ChildProcess | null = null, fetchLines: string[] = [];
 function startFetch(from: 'mac' | 'web') {
   if (fetching) return;
@@ -168,7 +168,7 @@ const server = createServer(async (req, res) => {
   } catch (e) {
     if (e instanceof ImportError || e instanceof SyntaxError) return send(400, JSON.stringify(e instanceof ImportError ? e.message : 'That could not be read.'));
     console.error(e);
-    send(500, '"Something went wrong. Ask Claude to look at the app\'s output."');
+    send(500, '"Something went wrong. Ask your AI agent to look at the app\'s output."');
   }
 });
 server.on('error', (e: NodeJS.ErrnoException) => {

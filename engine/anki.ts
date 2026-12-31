@@ -1,5 +1,5 @@
 // Puts the kept cards into Anki through the Anki MCP server (https://github.com/ankimcp/anki-mcp-server), which talks to Anki on this
-// computer. The code calls the server itself, so ayah text goes from quran/ to Anki letter for letter and is never retyped by Claude.
+// computer. The code calls the server itself, so ayah text goes from quran/ to Anki letter for letter and is never retyped by the AI agent.
 // Needs Anki open, with the AnkiConnect add-on (code 2055492159).
 // Run: node engine/anki.ts check    is Anki reachable? (changes nothing)
 //      node engine/anki.ts add      add the kept cards, or update the ones already there; never deletes and never touches the schedule

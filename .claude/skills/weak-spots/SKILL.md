@@ -12,7 +12,7 @@ The result is one page: the mix-ups that keep coming back, how often, what they 
 ## 1. Welcome
 First message, before any command, in your own words and in their language:
 - You can show them what they keep getting wrong and how to fix it.
-- For that you first need their mistakes from Tarteel. The data stays on this computer and is not shared with other people. What you read becomes part of this chat with Claude.
+- For that you first need their mistakes from Tarteel. The data stays on this computer and is not shared with other people. What you read becomes part of this chat, and goes to the company behind the AI they use.
 - They will sign in to Tarteel themselves. You never see the password.
 
 If `data/state.json` exists they have been here before: skip the welcome and carry on where they left off.
@@ -28,7 +28,7 @@ Check which way fits this computer: `node engine/get-mac.ts check`. Then tell th
 **MAC: from the Tarteel app.** `node engine/get-mac.ts`. Before it starts, tell them the three things they do themselves:
 1. INSTALL: if Tarteel is not on this Mac, the App Store opens. They press Get.
 2. OPEN: Tarteel opens. They sign in with the account they recite with and leave it open.
-3. ALLOW: the Mac asks whether the app they use Claude in may access data from other apps. They press Allow. The script stands still until they do, so if nothing happens for a minute, ask if they see that window.
+3. ALLOW: the Mac asks whether the app you are running in may access data from other apps. They press Allow. The script stands still until they do, so if nothing happens for a minute, ask if they see that window.
 
 At DONE, tell them how many sessions it found and from when to when, and ask if that looks right. A newly installed app may not have loaded the whole history. If it looks short, let them leave Tarteel open and run it again, or use the website.
 

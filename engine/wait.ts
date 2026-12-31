@@ -1,4 +1,4 @@
-// Waits until the person does something in the app, then says what. Claude runs this in the background.
+// Waits until the person does something in the app, then says what. The agent runs this in the background.
 // Run: node engine/wait.ts imported | picked | reviewed [--minutes 120]
 import { loadState, updateState, type EventName } from './store.ts';
 

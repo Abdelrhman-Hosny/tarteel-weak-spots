@@ -1,4 +1,4 @@
-// The five pages. State comes from the server, which is asked every two seconds so the page follows what Claude does.
+// The five pages. State comes from the server, which is asked every two seconds so the page follows what the agent does.
 const $ = (id) => document.getElementById(id);
 const MAX_PICKS = 5, STEPS = ['start', 'fix', 'spots', 'review', 'anki'];
 let state = null, spots = null, spotsKey = '', step = '', currentId = null, isFirst = true;
@@ -23,7 +23,7 @@ async function call(method, path, body) {
   let res;
   try {
     res = await fetch(path, { method, body: body === undefined || body instanceof Blob ? body : JSON.stringify(body) });
-  } catch { throw new Error('The app has stopped. Start it again, or ask Claude to.'); }
+  } catch { throw new Error('The app has stopped. Start it again, or ask your agent to.'); }
   const answer = await res.json();
   if (!res.ok) throw new Error(answer);
   return answer;
@@ -117,9 +117,9 @@ function renderFix() {
   const { report } = state;
   $('open-report').hidden = report === 'none';
   $('fix-lead').textContent = report === 'ready' ? 'Your page is ready. It shows how often each mix-up happens, what you say instead, and how to tell the two places apart.'
-    : report === 'old' ? 'This page was made from your earlier data. Claude is making a new one, and it will show up here.'
-    : 'Claude is reading your mistakes and looking up the similar ayahs. This page updates by itself.';
-  $('fix-hint').textContent = report === 'ready' ? 'Fix them by reciting in Tarteel. Come back with new data in a few weeks to see what changed.' : 'Nothing happening? Tell Claude: make my page. Without Claude you can still make Anki cards.';
+    : report === 'old' ? 'This page was made from your earlier data. Your agent is making a new one, and it will show up here.'
+    : 'Your agent is reading your mistakes and looking up the similar ayahs. This page updates by itself.';
+  $('fix-hint').textContent = report === 'ready' ? 'Fix them by reciting in Tarteel. Come back with new data in a few weeks to see what changed.' : 'Nothing happening? Tell your agent: make my page. Without one you can still make Anki cards.';
 }
 $('to-spots').onclick = () => go('spots');
 
@@ -174,8 +174,8 @@ const newest = () => Math.max(0, ...state.cards.map((c) => c.batch));
 const shown = () => state.cards.filter((c) => c.batch === newest() || !c.verdict);
 const undecided = () => shown().filter((c) => !c.verdict);
 function renderReview() {
-  const list = shown(), left = undecided().length, needsClaude = list.filter((c) => ['fix', 'comment'].includes(c.verdict?.verdict));
-  const isSent = needsClaude.length > 0 && state.events.reviewed && needsClaude.every((c) => c.verdict.at <= state.events.reviewed);
+  const list = shown(), left = undecided().length, needsAgent = list.filter((c) => ['fix', 'comment'].includes(c.verdict?.verdict));
+  const isSent = needsAgent.length > 0 && state.events.reviewed && needsAgent.every((c) => c.verdict.at <= state.events.reviewed);
   $('preparing').hidden = state.areCardsReady;
   for (const id of ['review-tools', 'card-list', 'send-bar']) $(id).hidden = !state.areCardsReady;
   const earlier = state.cards.filter((c) => !list.includes(c));
@@ -188,8 +188,8 @@ function renderReview() {
   $('undo').disabled = !history.length;
   for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === state.lang));
   $('send').disabled = left > 0 || isSent;
-  $('send').textContent = left ? 'Done' : needsClaude.length ? (isSent ? 'Sent' : 'Send to Claude') : kept().length ? 'Next: Anki' : 'Pick other spots';
-  $('send-status').textContent = left ? `${plural(left, 'card')} to go` : isSent ? 'Sent. The changed cards will appear here. If nothing happens, tell Claude: check my review.' : needsClaude.length ? `${plural(needsClaude.length, 'card')} for Claude to look at` : 'All decided';
+  $('send').textContent = left ? 'Done' : needsAgent.length ? (isSent ? 'Sent' : 'Send to your agent') : kept().length ? 'Next: Anki' : 'Pick other spots';
+  $('send-status').textContent = left ? `${plural(left, 'card')} to go` : isSent ? 'Sent. The changed cards will appear here. If nothing happens, tell your agent: check my review.' : needsAgent.length ? `${plural(needsAgent.length, 'card')} for your agent to look at` : 'All decided';
 }
 /** Replaces only the cards that changed, and never the one being typed in. */
 function fill(box, cards) {
@@ -213,7 +213,7 @@ function cardNode(c) {
   const v = c.verdict, isOpen = open.has(c.id), needsText = v && ['fix', 'comment'].includes(v.verdict);
   return el('article', { class: `card${v ? ` v-${v.verdict}` : ''}`, 'data-id': c.id, 'data-hash': c.hash, onpointerdown: () => { if (currentId !== c.id && shown().some((x) => x.id === c.id)) { currentId = c.id; for (const n of $('card-list').children) n.classList.toggle('current', n.dataset.id === c.id); } } },
     c.earlier?.comment ? el('div', { class: 'request' }, `You asked: ${c.earlier.comment}`) : null,
-    c.reply ? el('div', { class: 'reply' }, `Claude: ${c.reply}`) : null,
+    c.reply ? el('div', { class: 'reply' }, `Your agent: ${c.reply}`) : null,
     el('div', { class: 'ar', lang: 'ar', html: c.front }),
     el('button', { type: 'button', class: 'show', 'data-f': 'show', 'aria-expanded': String(isOpen), onclick: () => toggle(c.id) }, el('kbd', {}, 's'), isOpen ? 'Hide answer' : 'Show answer'),
     isOpen ? el('div', { class: 'answer' }, el('div', { class: 'ar passage', lang: 'ar', html: c.answer }), el('div', { class: 'ar notes', html: c.back }),
@@ -258,9 +258,9 @@ $('show-drafts').onclick = () => act(() => call('POST', '/api/show-drafts'));
 for (const b of document.querySelectorAll('[data-lang]')) b.onclick = () => act(() => call('PUT', '/api/lang', { lang: b.dataset.lang }));
 $('send').onclick = async () => {
   await saving;
-  const needsClaude = shown().some((c) => ['fix', 'comment'].includes(c.verdict?.verdict));
+  const needsAgent = shown().some((c) => ['fix', 'comment'].includes(c.verdict?.verdict));
   await act(() => call('POST', '/api/send-review'));
-  if (!needsClaude) go(kept().length ? 'anki' : 'spots');
+  if (!needsAgent) go(kept().length ? 'anki' : 'spots');
 };
 document.addEventListener('keydown', (e) => {
   const t = e.target;

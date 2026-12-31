@@ -66,7 +66,7 @@ export function importExport(open: (name: string) => Buffer | null): Imported {
 }
 export const importZip = (zip: Buffer) => importExport((name) => unzipFile(zip, name));
 
-const NO_ACCESS = 'macOS did not allow reading the Tarteel app\'s data. Quit and reopen the app you use Claude in, try again and press Allow. Or get the data from Tarteel\'s website instead.';
+const NO_ACCESS = 'macOS did not allow reading the Tarteel app\'s data. Quit and reopen the app your AI agent runs in, try again and press Allow. Or get the data from Tarteel\'s website instead.';
 
 /** The Tarteel app's own database on an Apple silicon Mac, the last used account first; null when there is none yet. */
 export function findMacDatabase(containers: string): string | null {

@@ -28,7 +28,7 @@ export interface CardSpec {
   /** Lines on the back. {6:121:17} or {6:121:17-19} becomes the bold mushaf words. */
   rules: string[];
   similar: SimilarAyah[];
-  /** Claude's answer to a Fix or Comment */
+  /** The agent's answer to a Fix or Comment */
   reply?: string;
 }
 export interface Verdict { verdict: 'keep' | 'fix' | 'drop' | 'comment'; dropReason?: 'known' | 'not-worth'; comment?: string; hash: string; at: string }

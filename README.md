@@ -1,6 +1,6 @@
 # Tarteel Weak Spots
 
-Three skills for [Claude Code](https://claude.com/claude-code) that find what you keep getting wrong when you recite the Quran in [Tarteel](https://tarteel.ai), and show you how to fix it.
+Three skills for your AI agent (Claude Code, Gemini and others) that find what you keep getting wrong when you recite the Quran in [Tarteel](https://tarteel.ai), and show you how to fix it.
 
 **[See a real example: Al-Jathiyah](https://abdelrhman-hosny.github.io/tarteel-weak-spots/)**
 
@@ -25,18 +25,18 @@ You then fix it by reciting in Tarteel.
 
 ## Start
 
-You need [Claude Code](https://claude.com/claude-code) and [Node.js](https://nodejs.org) 22.18 or newer. If you are not on a Mac with an Apple chip, you also need Chrome or Edge.
+You need [Node.js](https://nodejs.org) 22.18 or newer, and an AI agent that can work in a folder on your computer. It was tested with [Claude Code](https://claude.com/claude-code) and with Gemini in [Antigravity CLI](https://antigravity.google). Others that read `AGENTS.md` or `.agents/skills` should work too. A chat website such as chatgpt.com or gemini.google.com will not: it cannot run anything on your computer. If you are not on a Mac with an Apple chip, you also need Chrome or Edge.
 
 1. Download this repository: press **Code**, then **Download ZIP**, and unzip it. Or use `git clone`.
-2. Open the folder in Claude Code.
-3. Type `/weak-spots`.
+2. Open the folder in your agent.
+3. Type `/weak-spots`, or just say "show me my weak spots from Tarteel".
 
-Claude opens the app in your browser and goes through it with you:
+Your agent opens the app in your browser and goes through it with you:
 
-1. **Your data.** Claude checks which computer you have:
-   - **A Mac with an Apple chip (M1 or newer):** Claude helps you install the free [Tarteel app](https://apps.apple.com/app/id1391009396) if you don't have it. You sign in there, press Allow when your Mac asks, and your mistakes are read from the app.
+1. **Your data.** Your agent checks which computer you have:
+   - **A Mac with an Apple chip (M1 or newer):** it helps you install the free [Tarteel app](https://apps.apple.com/app/id1391009396) if you don't have it. You sign in there, press Allow when your Mac asks, and your mistakes are read from the app.
    - **Any other computer:** a window opens on Tarteel's website and you sign in there. Your sessions and mistakes are then downloaded for you. You can also do this part yourself; the page explains how. Any phone and any Tarteel plan will do.
-2. **What to fix.** Claude goes through your mistakes, looks up the similar ayahs and makes your page.
+2. **What to fix.** Your agent goes through your mistakes, looks up the similar ayahs and makes your page.
 
 Come back in a few weeks with new data to see what changed.
 
@@ -48,22 +48,22 @@ For that, Anki must be open on your computer, with the [AnkiConnect](https://ank
 
 Only use Anki on your phone? Download the cards as one file from the app and open it there.
 
-Without Claude, run `npm install` and `npm start`. You get the Anki cards with simpler notes, but not the page: its hints need Claude.
+Without an agent, run `npm install` and `npm start`. You get the Anki cards with simpler notes, but not the page: its hints need one.
 
 ## Your data
 
 - Everything is saved in the `data` folder on your computer. Nobody else can see it, and there is no server behind this app.
-- For rules on telling similar ayahs apart, Claude downloads two free collections: [Raed Alshehri's mutashabihat cards](https://raed-alshehri.github.io/mutashabihat/) and [ahmadjz/quran-mutashabihat](https://github.com/ahmadjz/quran-mutashabihat), which cites four classical books. They are searched on your computer; at most a surah number is sent.
+- For rules on telling similar ayahs apart, the agent downloads two free collections: [Raed Alshehri's mutashabihat cards](https://raed-alshehri.github.io/mutashabihat/) and [ahmadjz/quran-mutashabihat](https://github.com/ahmadjz/quran-mutashabihat), which cites four classical books. They are searched on your computer; at most a surah number is sent.
 - The app keeps only your sessions and mistakes from the export, and deletes the rest.
 - On a Mac, the Tarteel app's data is only read, never changed.
 - You type your password in Tarteel's own app or page, and it is never read here. The website sign-in is remembered in `data/browser`, so do not share the `data` folder.
-- When Claude helps you, the mistakes it reads are sent to Anthropic as part of your chat, like anything else you show Claude.
+- The mistakes your agent reads are sent to the company behind it (Anthropic for Claude, Google for Gemini) as part of your chat, like anything else you show it.
 - "Delete my data from this app", at the bottom of every page, removes all of it.
 
 ## Good to know
 
 - Slips you corrected yourself while reciting count too: they still show a weak spot. The export from Tarteel's website also contains mistakes you deleted afterwards, without marking them; the Mac app's data leaves those out. To keep out chance slips, something must go wrong in at least 3 sessions within 90 days to count.
-- The ayah text and the counts come from the app. The hints and the short lines about each ayah are written by Claude, so check them if something reads wrong.
+- The ayah text and the counts come from the app. The hints and the short lines about each ayah are written by the AI, so check them if something reads wrong.
 - Add the cards either directly or with the downloaded file, not both, or you get them twice. Doing the same again updates your cards and keeps your progress.
 
 ## Credits

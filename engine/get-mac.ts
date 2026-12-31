@@ -42,7 +42,7 @@ async function get(minutes: number) {
   say('OPEN: Tarteel is opening. If it asks, sign in with the account you recite with. Leave it open while your recitations load.');
   open(appPath()!);
   // Said before the first look, because that look stops everything until they answer.
-  say('ALLOW: your Mac may ask if the app you use Claude in can access data from other apps. Please press Allow.');
+  say('ALLOW: your Mac may ask if the app your AI agent runs in can access data from other apps. Please press Allow.');
   const containers = join(HOME, 'Library/Containers');
   let last = '', since = Date.now(), isLoading = false;
   while (Date.now() < deadline) {
