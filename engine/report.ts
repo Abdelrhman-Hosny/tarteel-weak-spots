@@ -173,7 +173,11 @@ const LABELS = {
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const mushaf = (from: number, to: number, weak: ReadonlySet<string> = new Set()) => textOf(from, to, weak).replace(/ ?[\u06D6-\u06DC]+(\*\*)?$/, '$1').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
-const inline = (text: string) => escape(text).replace(/\{([^}]+)\}/g, (_, ref) => `<bdi lang="ar">${mushaf(...range(ref))}</bdi>`);
+/** Text with Quran words in it. Each Arabic piece stays in one block with the punctuation after it, so an English line cannot break it in two. */
+const inline = (text: string) => escape(text)
+  .replace(/[\u0621-\u06ED]+(?: [\u0621-\u06ED]+)*/g, (s) => (/[a-z]{3}/i.test(text) ? `<bdi lang="ar">${s}</bdi>` : s))
+  .replace(/\{([^}]+)\}/g, (_, ref) => `<bdi lang="ar">${mushaf(...range(ref))}</bdi>`)
+  .replace(/(<bdi lang="ar">(?:(?!<\/bdi>).)*<\/bdi>)([.,:;?!)]+)/g, '<span class="one">$1$2</span>');
 
 export function render(notes: Notes, data: Data, everything: Data = data): string {
   const { lang } = notes, t = LABELS[lang], num = (n: number | string) => (lang === 'ar' ? arabicDigits(n) : String(n));

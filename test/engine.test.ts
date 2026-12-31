@@ -75,8 +75,13 @@ test('the hash follows the text the person sees', () => {
 test('Tarteel word numbers point at the right mushaf word', () => {
   assert.equal(fromTarteel(2, 21, 3), '2:21:2'); // يا أيها is two words there and one in the mushaf
 });
-test('notes cannot carry HTML', () => assert.equal(html('<img src=x>**a**'), '<div dir="auto">&lt;img src=x&gt;<b dir="auto">a</b></div>'));
-test('Arabic words keep their place in an English line', () => assert.equal(html('6 has **قل**. 7 has **رب**\nقال **رب**'), '<div dir="auto">6 has <b dir="auto">قل</b>. 7 has <b dir="auto">رب</b></div><div dir="auto">قال <b>رب</b></div>'));
+test('notes cannot carry HTML', () => assert.match(html('<img src=x>**a**'), /^<div dir="auto">&lt;img src=x&gt;<b [^>]*>a<\/b><\/div>$/));
+test('Arabic words keep their place in an English line', () => {
+  const plain = (s: string) => html(s).replace(/ style="[^"]*"/g, '');
+  assert.equal(plain('6 has **قل**. 7, not قال ربي'), '<div dir="auto">6 has <span><b dir="auto">قل</b>.</span> 7, not <bdi dir="auto">قال ربي</bdi></div>');
+  assert.equal(plain('قال **رب**'), '<div dir="auto">قال <b>رب</b></div>');
+  assert.equal(plain('﴿قل﴾ [An-Nas: 1]'), '<div dir="auto">﴿قل﴾ [An-Nas: 1]</div>');
+});
 test('the Anki file is a zip with a collection and the font', async () => {
   const file = await buildApkg(loadCards());
   assert.equal(unzipFile(file, 'collection.anki2')!.subarray(0, 15).toString(), 'SQLite format 3');

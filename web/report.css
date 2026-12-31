@@ -39,6 +39,10 @@ article, .fixed { margin-top: 24px; padding-top: 20px; border-top: 1px solid var
 .ar b { font-weight: 400; color: var(--mark); }
 .no { color: var(--muted); white-space: nowrap; }
 bdi { font: 400 1.2em/1.6 var(--ar); }
+/* In an English line, an Arabic phrase moves to the next line whole. Only one wider than the page wraps, inside its own box. */
+[dir="ltr"] bdi[lang] { display: inline-block; max-width: calc(100% - .5em); text-align: right; }
+[dir="rtl"] bdi[lang] { display: inline; }
+.one { white-space: nowrap; } .one bdi { white-space: normal; }
 .hint { background: var(--hint); border-radius: 8px; padding: 10px 14px; }
 blockquote { text-align: right; margin: 8px 0 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--line); }
 .hint blockquote { border-color: var(--muted); }

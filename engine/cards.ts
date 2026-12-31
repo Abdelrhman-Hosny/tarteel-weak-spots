@@ -102,8 +102,13 @@ export function render(card: CardSpec): Rendered {
   return { front: `${title}\n\n${cue}`, answer: textOf(start, end, new Set(card.weak)), back: rules.join('\n'), more: more.join('\n') };
 }
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-/** In a line with English, each Arabic piece gets its own direction: without it, "114 has X. 164 has Y" shows the 164 on the wrong side of X. */
-export const html = (s: string) => s.split('\n').map((line) => `<div dir="auto">${escape(line).replace(/\*\*(.+?)\*\*/g, /[a-z]/i.test(line) ? '<b dir="auto">$1</b>' : '<b>$1</b>') || '&nbsp;'}</div>`).join('');
+/** In a line with English, each Arabic piece is a block with its own direction. Without it, "114 has X. 164 has Y" shows the 164 on the wrong side of X,
+ * and a long phrase breaks in two. The styles are inline because decks people already have keep their old card styling. */
+const mixed = (line: string) => line
+  .replace(/\*\*(.+?)\*\*|[\u0621-\u06ED]+(?: [\u0621-\u06ED]+)*/g, (said, bold) => { const tag = bold ? 'b' : 'bdi'; return `<${tag} dir="auto" style="display:inline-block;white-space:normal">${bold ?? said}</${tag}>`; })
+  .replace(/(<(b|bdi) dir="auto"[^>]*>[^<]*<\/\2>)([.,:;?!)]+)/g, '<span style="white-space:nowrap">$1$3</span>');
+const isMixed = (line: string) => /[a-z]/i.test(line) && !line.startsWith('﴿');
+export const html = (s: string) => s.split('\n').map((line) => `<div dir="auto">${(isMixed(line) ? mixed(escape(line)) : escape(line).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')) || '&nbsp;'}</div>`).join('');
 
 /** Changes when the text the person approved changes. */
 export const cardHash = (card: CardSpec) => createHash('sha1').update(JSON.stringify(render(card))).digest('hex').slice(0, 12);
